@@ -90,7 +90,7 @@ export const projects: Project[] = [
     id: 'papr',
     category: 'In Progress',
     title: 'DIY PAPR',
-    description: 'A 3D-printed powered air-purifying respirator: parametric Onshape parts, ESP32-S3 firmware that holds the airflow steady, and a Web Bluetooth phone app.',
+    description: 'A 3D-printed powered air-purifying respirator: parametric Onshape parts, ESP32-S3 firmware that measures the airflow across a venturi and holds it steady, and a Web Bluetooth phone app.',
     link: PAPR_PATH,
     buttonText: 'See the Build',
     visual: <PaprExplode />,
