@@ -1,0 +1,79 @@
+/* Fills the card media and keeps the render's 900:630 frame. */
+.papr-explode {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.papr-explode-frame {
+  position: relative;
+  aspect-ratio: 900 / 630;
+  width: 100%;
+  max-height: 100%;
+}
+
+/* A window onto one frame of the 6 × 4 sprite grid. */
+.papr-explode-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.papr-explode-sprite {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 600%;
+  height: 400%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transform: translate(0.0000%, 0.0000%);          /* assembled */
+}
+
+/* Hover: the parts come together (exploded -> assembled), then the air flows. */
+.project-card.is-hovered .papr-explode-sprite {
+  animation: papr-assemble 0.6s step-end both;
+}
+
+@keyframes papr-assemble {
+  0.000% { transform: translate(-83.3333%, -75.0000%); }
+  4.348% { transform: translate(-66.6667%, -75.0000%); }
+  8.696% { transform: translate(-50.0000%, -75.0000%); }
+  13.043% { transform: translate(-33.3333%, -75.0000%); }
+  17.391% { transform: translate(-16.6667%, -75.0000%); }
+  21.739% { transform: translate(0.0000%, -75.0000%); }
+  26.087% { transform: translate(-83.3333%, -50.0000%); }
+  30.435% { transform: translate(-66.6667%, -50.0000%); }
+  34.783% { transform: translate(-50.0000%, -50.0000%); }
+  39.130% { transform: translate(-33.3333%, -50.0000%); }
+  43.478% { transform: translate(-16.6667%, -50.0000%); }
+  47.826% { transform: translate(0.0000%, -50.0000%); }
+  52.174% { transform: translate(-83.3333%, -25.0000%); }
+  56.522% { transform: translate(-66.6667%, -25.0000%); }
+  60.870% { transform: translate(-50.0000%, -25.0000%); }
+  65.217% { transform: translate(-33.3333%, -25.0000%); }
+  69.565% { transform: translate(-16.6667%, -25.0000%); }
+  73.913% { transform: translate(0.0000%, -25.0000%); }
+  78.261% { transform: translate(-83.3333%, 0.0000%); }
+  82.609% { transform: translate(-66.6667%, 0.0000%); }
+  86.957% { transform: translate(-50.0000%, 0.0000%); }
+  91.304% { transform: translate(-33.3333%, 0.0000%); }
+  95.652% { transform: translate(-16.6667%, 0.0000%); }
+  100.000% { transform: translate(0.0000%, 0.0000%); }
+}
+
+.project-card.is-hovered .papr-airflow {
+  transition: opacity 0.35s ease 0.55s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-card.is-hovered .papr-explode-sprite {
+    animation: none;
+  }
+
+  .project-card.is-hovered .papr-airflow {
+    transition-delay: 0s;
+  }
+}

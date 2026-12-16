@@ -8,7 +8,8 @@ import { FumeExtractorArm } from '../components/visuals/FumeExtractorArm';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
-import { RESUME_VIEW_PATH } from './site';
+import { PaprExplode } from '../components/visuals/PaprExplode';
+import { PAPR_PATH, RESUME_VIEW_PATH } from './site';
 
 /**
  * Transform for one `[data-scroll]` part of a card's visual, given the card's
@@ -84,6 +85,18 @@ export const projects: Project[] = [
     ),
     // Car drives in from the lower left.
     animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
+  },
+  {
+    id: 'papr',
+    category: 'In Progress',
+    title: 'DIY PAPR',
+    description: 'A 3D-printed powered air-purifying respirator: parametric Onshape parts, ESP32-S3 firmware that holds the airflow steady, and a Web Bluetooth phone app.',
+    link: PAPR_PATH,
+    buttonText: 'See the Build',
+    visual: <PaprExplode />,
+    linkVisual: true,
+    // Hidden until dawsonhorvath.com/papr/ is deployed (the papr Worker); preview with ?drafts.
+    draft: true,
   },
   {
     id: 'self-driving-car',

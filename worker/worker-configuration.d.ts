@@ -9,6 +9,7 @@ declare namespace Cloudflare {
 		SEND_EMAIL: SendEmail;
 		ASSETS: Fetcher;
 		RESUME_GENERATOR: Fetcher /* resume-generator */;
+		PAPR: Fetcher /* papr */;
 	}
 }
 interface Env extends Cloudflare.Env {}

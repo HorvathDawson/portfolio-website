@@ -1,10 +1,11 @@
 /**
  * Site Worker. Static files are served from dist/ without reaching this code
- * (see run_worker_first in wrangler.jsonc); it only handles /api/* and
- * /resume-generator/*.
+ * (see run_worker_first in wrangler.jsonc); it only handles /api/*,
+ * /resume-generator/* and /papr/*.
  *
- * /resume-generator/*: forwarded to the resume-generator Worker (its own repo
- * and deploy) over the RESUME_GENERATOR service binding.
+ * /resume-generator/* and /papr/*: forwarded to those projects' Workers (each
+ * with its own repo and deploy) over the RESUME_GENERATOR and PAPR service
+ * bindings.
  *
  * POST /api/contact: checks the Cloudflare Turnstile token, then emails the
  * message through Email Routing.
@@ -109,18 +110,26 @@ async function handleContact(request: Request, env: ContactEnv): Promise<Respons
   return json(200, { ok: true });
 }
 
+/** Apps served from their own Workers under a path of this site. */
+const SUB_APPS = [
+  { path: '/resume-generator', binding: 'RESUME_GENERATOR', name: 'The resume generator' },
+  { path: '/papr', binding: 'PAPR', name: 'The PAPR site' },
+] as const;
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (pathname === '/resume-generator' || pathname.startsWith('/resume-generator/')) {
-      try {
-        return await env.RESUME_GENERATOR.fetch(request);
-      } catch (err) {
-        console.error('resume-generator: service binding failed', err);
-        return new Response('The resume generator is unavailable right now. Please try again later.', {
-          status: 502,
-          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-        });
+    for (const app of SUB_APPS) {
+      if (pathname === app.path || pathname.startsWith(`${app.path}/`)) {
+        try {
+          return await env[app.binding].fetch(request);
+        } catch (err) {
+          console.error(`${app.path}: service binding failed`, err);
+          return new Response(`${app.name} is unavailable right now. Please try again later.`, {
+            status: 502,
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+          });
+        }
       }
     }
     if (pathname === '/api/contact') return handleContact(request, env as ContactEnv);
