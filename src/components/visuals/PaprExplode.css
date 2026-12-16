@@ -67,3 +67,13 @@
 .project-card.is-hovered .papr-airflow {
   transition: opacity 0.35s ease 0.55s;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .project-card.is-hovered .papr-explode-sprite {
+    animation: none;
+  }
+
+  .project-card.is-hovered .papr-airflow {
+    transition-delay: 0s;
+  }
+}
