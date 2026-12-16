@@ -24,7 +24,6 @@
 <path id="p13" d="M325.7,305.5 L321.4,308.9 L317.0,312.1 L312.6,315.3 L308.1,318.3 L303.5,321.2 L298.8,324.0 L294.1,326.6 L289.4,329.2 L284.5,331.5 L279.6,333.8 L274.7,335.9 L269.7,337.9 L264.7,339.7 L259.6,341.4 L254.6,342.9 L249.4,344.3 L244.3,345.6 L239.1,346.7 L233.9,347.7 L228.7,348.5"/>
 <path id="p14" d="M315.8,311.5 L309.7,315.9 L303.6,320.3 L297.3,324.6 L291.0,328.7 L284.5,332.8 L278.0,336.7 L271.4,340.5 L264.7,344.2 L258.0,347.7 L251.1,351.2 L244.2,354.5 L237.2,357.6 L230.1,360.7 L223.0,363.6 L215.8,366.3 L208.6,369.0 L201.3,371.5 L194.0,373.8 L186.6,376.1 L179.1,378.2"/>
 </defs>
-<style>.still{display:none}@media (prefers-reduced-motion:reduce){.moving{display:none}.still{display:inline}}</style>
 <g class="guides">
 <use href="#p0" fill="none" stroke="url(#gd0)" stroke-width="1.2" stroke-opacity="0.28"/>
 <use href="#p1" fill="none" stroke="url(#gd1)" stroke-width="1.2" stroke-opacity="0.28"/>
@@ -168,86 +167,5 @@
 <use href="#a" fill="#7fd8ff"><animateMotion dur="1.61s" begin="-0.64s" repeatCount="indefinite" rotate="auto"><mpath href="#p14"/></animateMotion></use>
 <use href="#a" fill="#7fd8ff"><animateMotion dur="1.61s" begin="-0.97s" repeatCount="indefinite" rotate="auto"><mpath href="#p14"/></animateMotion></use>
 <use href="#a" fill="#7fd8ff"><animateMotion dur="1.61s" begin="-1.29s" repeatCount="indefinite" rotate="auto"><mpath href="#p14"/></animateMotion></use>
-</g>
-<g class="still" filter="url(#glow)">
-<use href="#a" fill="#ff8a5c" transform="translate(653.0 194.7) rotate(73)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(667.0 245.2) rotate(75)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(682.1 295.4) rotate(70)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(713.5 200.3) rotate(100)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(705.9 248.2) rotate(99)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(697.7 296.0) rotate(102)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(706.6 161.9) rotate(96)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(702.7 207.0) rotate(95)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(699.0 252.1) rotate(95)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(694.7 297.2) rotate(96)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(767.5 187.3) rotate(73)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(781.5 237.8) rotate(75)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(796.6 288.0) rotate(70)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(828.0 193.0) rotate(100)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(820.4 240.9) rotate(99)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(812.2 288.7) rotate(102)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(821.2 154.5) rotate(96)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(817.2 199.6) rotate(95)"/>
-<use href="#a" fill="#ff8a5c" transform="translate(813.6 244.7) rotate(95)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(809.2 289.8) rotate(96)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(754.6 349.1) rotate(97)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(725.8 372.4) rotate(176)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(684.2 373.9) rotate(176)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(643.0 379.6) rotate(171)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(601.6 384.3) rotate(175)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(560.4 389.1) rotate(162)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(521.7 404.2) rotate(168)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(480.1 404.2) rotate(-179)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(449.6 426.1) rotate(107)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(441.7 466.9) rotate(105)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(412.3 464.6) rotate(-128)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(386.5 431.9) rotate(-139)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(355.9 404.5) rotate(-122)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(341.4 365.8) rotate(-100)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(337.4 324.4) rotate(-94)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(330.0 283.5) rotate(-109)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(748.9 350.2) rotate(97)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(714.3 367.4) rotate(179)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(670.9 369.9) rotate(172)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(627.9 376.2) rotate(173)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(584.7 380.0) rotate(176)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(542.9 390.4) rotate(155)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(501.1 399.8) rotate(-178)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(458.4 403.0) rotate(148)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(440.6 441.3) rotate(100)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(423.6 469.3) rotate(-134)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(396.8 435.1) rotate(-129)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(364.2 407.0) rotate(-128)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(347.3 367.3) rotate(-101)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(342.9 324.1) rotate(-94)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(335.1 281.5) rotate(-109)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(743.4 350.1) rotate(97)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(706.6 362.0) rotate(179)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(664.1 365.3) rotate(172)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(621.8 371.3) rotate(174)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(579.3 374.8) rotate(176)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(538.6 386.3) rotate(155)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(497.3 394.1) rotate(-177)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(455.5 398.3) rotate(148)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(436.1 435.0) rotate(101)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(425.5 463.3) rotate(-132)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(399.4 429.6) rotate(-130)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(367.3 401.9) rotate(-125)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(352.0 362.5) rotate(-100)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(348.1 320.0) rotate(-95)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(339.8 278.3) rotate(-111)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(706.0 324.1) rotate(15)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(734.7 329.4) rotate(5)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(793.0 318.8) rotate(158)"/>
-<use href="#a" fill="#9ff5d0" transform="translate(764.2 327.9) rotate(167)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(358.5 288.5) rotate(-23)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(362.2 276.7) rotate(-109)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(335.7 301.8) rotate(155)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(318.4 302.2) rotate(-169)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(303.8 321.0) rotate(148)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(254.9 342.8) rotate(163)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(294.9 326.1) rotate(147)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(250.7 351.4) rotate(155)"/>
-<use href="#a" fill="#7fd8ff" transform="translate(203.5 370.7) rotate(161)"/>
 </g>
 </svg>

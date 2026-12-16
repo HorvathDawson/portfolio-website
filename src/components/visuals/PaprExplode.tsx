@@ -10,6 +10,7 @@ const ART = '/assets/projects/papr';
  * parts coming together (a 6 × 4 sprite grid, last frame = assembled), then
  * the airflow overlay fades in: in through the filters, along the hose and
  * out of the mask. Stacked layouts show the assembled colour view with airflow.
+ * The motion runs even with reduced motion set: it's the point of the card.
  */
 export const PaprExplode: React.FC = () => (
   <div className="papr-explode">
