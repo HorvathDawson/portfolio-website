@@ -95,8 +95,6 @@ export const projects: Project[] = [
     buttonText: 'See the Build',
     visual: <PaprExplode />,
     linkVisual: true,
-    // Hidden until dawsonhorvath.com/papr/ is deployed (the papr Worker); preview with ?drafts.
-    draft: true,
   },
   {
     id: 'self-driving-car',
