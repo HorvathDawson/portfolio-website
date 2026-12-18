@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import spinColored from '/assets/projects/opensim2real/leg-colored-spritesheet.webp';
 import spinOutline from '/assets/projects/opensim2real/leg-outline-spritesheet.webp';
 import walkColored from '/assets/projects/opensim2real/leg-walk-colored-spritesheet.webp';
 import walkOutline from '/assets/projects/opensim2real/leg-walk-outline-spritesheet.webp';
 import walkMeta from './leg-walk.meta.json';
+import { SpriteGrid } from './SpriteGrid';
 import './SpinningLeg.css';
 
 type SpriteLegProps = {
@@ -61,75 +62,8 @@ export const SpinningLeg: React.FC = () => <SpriteLeg outline={spinOutline} colo
 /**
  * The OpenSim2Real monopod on its planarizer "learning to walk": a long
  * montage (rendered by scripts/render-leg-walk.mjs from the CAD) laid out as a
- * grid of frames, stepped from script. The sheets load once the card is near
- * the viewport, and playback pauses while it is off screen.
+ * grid of frames. Reduced motion holds a frame of the last, successful episode.
  */
-export const WalkingLeg: React.FC = () => {
-  const { frames, cols, rows, fps, frameWidth, frameHeight } = walkMeta;
-  const boxRef = useRef<HTMLDivElement>(null);
-  const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const [near, setNear] = useState(false);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        setVisible(entry.isIntersecting);
-        if (entry.isIntersecting) setNear(true);
-      },
-      { rootMargin: '300px 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const show = (i: number) => {
-      const x = cols > 1 ? ((i % cols) / (cols - 1)) * 100 : 0;
-      const y = rows > 1 ? (Math.floor(i / cols) / (rows - 1)) * 100 : 0;
-      for (const layer of layerRefs.current) if (layer) layer.style.backgroundPosition = `${x}% ${y}%`;
-    };
-    // Reduced motion: hold one frame of the last, successful episode.
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      show(Math.floor(frames * 0.9));
-      return;
-    }
-    if (!visible) return;
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      show(Math.floor(((now - start) / 1000) * fps) % frames);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [visible, frames, cols, rows, fps]);
-
-  const aspect = `${frameWidth} / ${frameHeight}`;
-  const layer = (src: string): React.CSSProperties => ({
-    backgroundImage: near ? `url(${src})` : undefined,
-    backgroundSize: `${cols * 100}% ${rows * 100}%`,
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: '0% 0%',
-  });
-  return (
-    <div style={{ width: 'auto', height: '100%', maxHeight: '100%', aspectRatio: aspect, margin: '0 auto', position: 'relative' }}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        <div ref={boxRef} style={{ position: 'relative', aspectRatio: aspect, width: '100%', height: 'auto', maxHeight: '100%', maxWidth: '100%' }}>
-          <div
-            ref={(el) => { layerRefs.current[0] = el; }}
-            className="leg-grid-layer background-layer"
-            style={{ ...layer(walkOutline), opacity: 1, zIndex: 1 }}
-          />
-          <div
-            ref={(el) => { layerRefs.current[1] = el; }}
-            className="leg-grid-layer foreground-layer"
-            style={{ ...layer(walkColored), opacity: 0, zIndex: 2, pointerEvents: 'none' }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-};
+export const WalkingLeg: React.FC = () => (
+  <SpriteGrid outline={walkOutline} colored={walkColored} meta={walkMeta} stillFrame={Math.floor(walkMeta.frames * 0.9)} />
+);

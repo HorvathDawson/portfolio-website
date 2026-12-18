@@ -3,6 +3,7 @@ import { LayeredArt } from '../components/visuals/LayeredArt';
 import { WalkingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
+import { A40Exploded } from '../components/visuals/A40Exploded';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
@@ -72,44 +73,8 @@ export const projects: Project[] = [
     buttonText: 'Enter the Garage',
     internal: true,
     linkVisual: true,
-    // The A40 from Dawson's CAD, rendered offline to line art and colour.
-    visual: (
-      <LayeredArt
-        width={572}
-        height={306}
-        data-scroll
-        layers={[
-          { layer: 'foreground', src: '/assets/projects/a40-render/threequarter-colored.webp', alt: 'Austin A40 Devon' },
-          { layer: 'background', src: '/assets/projects/a40-render/threequarter-outline.webp', alt: '' },
-        ]}
-      />
-    ),
-    // Car drives in from the lower left.
-    animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
-  },
-  // Alternative Garage card art (side view of the render), shown with ?drafts. Remove once settled.
-  {
-    id: 'garage-option-b2',
-    category: 'Alternative: side view',
-    title: 'The Garage',
-    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
-    link: '/garage',
-    buttonText: 'Enter the Garage',
-    internal: true,
-    linkVisual: true,
-    visual: (
-      <LayeredArt
-        width={607}
-        height={219}
-        data-scroll
-        layers={[
-          { layer: 'foreground', src: '/assets/projects/a40-render/side-colored.webp' },
-          { layer: 'background', src: '/assets/projects/a40-render/side-outline.webp' },
-        ]}
-      />
-    ),
-    animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
-    draft: true,
+    // The A40 from Dawson's CAD coming apart and going back together.
+    visual: <A40Exploded />,
   },
   {
     id: 'papr',

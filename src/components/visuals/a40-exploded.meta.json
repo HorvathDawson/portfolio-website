@@ -1,0 +1,13 @@
+{
+  "frames": 72,
+  "cols": 12,
+  "rows": 6,
+  "frameWidth": 640,
+  "frameHeight": 400,
+  "mode": "exploded",
+  "shot": "threequarter",
+  "fps": 12,
+  "durationSeconds": 6.0,
+  "restFrame": 0,
+  "note": "frame 0 = assembled; out 0-45%, hold, back 60-95%, hold"
+}
