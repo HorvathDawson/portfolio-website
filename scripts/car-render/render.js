@@ -101,6 +101,7 @@ scene.add(sun);
 // ---------- Motion per mode ----------
 
 const ease = (u) => u * u * (3 - 2 * u);
+const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 function pose(i) {
   const u = N > 1 ? i / N : 0;
   for (const g of Object.values(groups)) {
@@ -111,13 +112,32 @@ function pose(i) {
   scene.position.y = 0;
   if (mode === 'turntable') scene.rotation.y = -u * 2 * Math.PI;
   if (mode === 'exploded') {
-    // out, hold, back, hold
-    const k = ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.8 - u) / 0.3)));
-    for (const g of Object.values(groups)) {
-      const e = g.cfg.explode;
-      if (!e) continue;
-      const side = Math.sign(g.centre.z) || 1;
-      g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+    const v = cfg.explodes?.[params.get('variant')];
+    if (v) {
+      // Staged: out (0-45%), hold, back in reverse order (60-95%), hold closed.
+      const out = Math.min(1, u / 0.45);
+      const back = Math.min(1, Math.max(0, (u - 0.6) / 0.35));
+      for (const g of Object.values(groups)) {
+        const step = v.parts[g.cfg.name];
+        if (!step) continue;
+        const [a, b] = step.at;
+        const kOut = easeInOut(Math.min(1, Math.max(0, (out - a) / (b - a))));
+        // Reverse order on the way back: the last part out is the first part in.
+        const kIn = easeInOut(Math.min(1, Math.max(0, (back - (1 - b)) / (b - a))));
+        const k = kOut * (1 - kIn);
+        const side = Math.sign(g.centre.z) || 1;
+        const e = step.move;
+        g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+      }
+    } else {
+      // out, hold, back, hold
+      const k = ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.8 - u) / 0.3)));
+      for (const g of Object.values(groups)) {
+        const e = g.cfg.explode;
+        if (!e) continue;
+        const side = Math.sign(g.centre.z) || 1;
+        g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+      }
     }
   }
   if (mode === 'drive') scene.position.y = 6 * Math.sin(u * 2 * Math.PI * 3);
