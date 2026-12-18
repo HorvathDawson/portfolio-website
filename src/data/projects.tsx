@@ -74,8 +74,8 @@ export const projects: Project[] = [
     // The A40 from Dawson's CAD, rendered offline to line art and colour.
     visual: (
       <LayeredArt
-        width={617}
-        height={335}
+        width={572}
+        height={306}
         data-scroll
         layers={[
           { layer: 'foreground', src: '/assets/projects/a40-render/threequarter-colored.webp', alt: 'Austin A40 Devon' },
@@ -98,8 +98,8 @@ export const projects: Project[] = [
     linkVisual: true,
     visual: (
       <LayeredArt
-        width={640}
-        height={239}
+        width={607}
+        height={219}
         data-scroll
         layers={[
           { layer: 'foreground', src: '/assets/projects/a40-render/side-colored.webp' },
