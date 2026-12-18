@@ -11,6 +11,7 @@
 //   desktop-demo.webp, mobile-demo.webp          animated, looping
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
 //
+// DEMO_DEBUG=1 logs what the page shows once the water's page opens.
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
 // water's page to open after the search, default "Rules,Conditions,Rules"; it also has Facts and Map), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
@@ -145,13 +146,11 @@ async function visit(page, touch, started) {
   await pause(page, 900);
   const result = searchResult(page);
   await result.waitFor({ state: 'visible', timeout: 15_000 });
-  console.log(`  search result: ${(await result.evaluate((e) => e.outerHTML).catch(() => '')).slice(0, 600)}`);
   await point(page, result, touch);
   await pause(page, 1500);
   // Selecting a row shows the water on the map; its arrow button opens the water's page.
   // (The row is a "Show … on the map" button; the arrow is its sibling.)
   const open = result.locator('xpath=..').locator('button, [role="button"]').last();
-  console.log(`  open button: ${(await open.evaluate((e) => e.outerHTML).catch(() => '')).slice(0, 300)}`);
   if (await open.isVisible().catch(() => false)) {
     await point(page, open, touch).catch(() => {});
   } else {

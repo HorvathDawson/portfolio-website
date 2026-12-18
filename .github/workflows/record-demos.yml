@@ -50,7 +50,6 @@ jobs:
         env:
           # "Name: value" header that a Cloudflare WAF rule lets past the bot check (see README.md).
           DEMO_HEADER: ${{ secrets.DEMO_HEADER }}
-          DEMO_DEBUG: "1"
         run: node scripts/record-demos.mjs
 
       - name: Keep the recordings (or, on failure, screenshots) as a downloadable artifact

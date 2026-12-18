@@ -45,9 +45,9 @@ const BUELL_ANGLE = (60 * Math.PI) / 180;
 export const projects: Project[] = [
   {
     id: 'bc-fishing-regulations',
-    category: 'Web App',
+    category: 'Web & Mobile App',
     title: 'Can I Fish This?',
-    description: 'A web app that simplifies BC fishing regulations, helping anglers quickly find what they can fish, where, and when.',
+    description: 'BC\'s freshwater fishing regulations on a map, on the web and as phone apps: search any of nearly 20,000 waters to see what you can fish, where and when, with live water conditions.',
     link: 'https://canifishthis.ca',
     buttonText: 'Visit Site',
     // Screens play recordings of the live site from scripts/record-demos.mjs (the "Record demos" GitHub Action).
