@@ -12,7 +12,7 @@
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
 //
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
-// water's page to open after the search, default "Conditions,Rules"), DEMO_SEARCH (the
+// water's page to open after the search, default none; the rail has Rules, Conditions, Facts, Spots, More), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
 // "Name: value" header sent with every request. canifishthis.ca sits behind
 // Cloudflare's bot check, which stops browsers on GitHub's servers; a WAF rule
@@ -71,7 +71,7 @@ async function point(page, locator, touch) {
 }
 
 /** Tabs of a water's page to open in turn after its rules have shown. */
-const TABS = (process.env.DEMO_TABS ?? 'Conditions,Rules').split(',').map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+const TABS = (process.env.DEMO_TABS ?? '').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
 
 /**
  * Get through the first-visit screens: on the phone layout a "Before you fish"
@@ -145,14 +145,18 @@ async function visit(page, touch, started) {
   await pause(page, 900);
   const result = searchResult(page);
   await result.waitFor({ state: 'visible', timeout: 15_000 });
+  console.log(`  search result: ${(await result.evaluate((e) => e.outerHTML).catch(() => '')).slice(0, 600)}`);
   await point(page, result, touch);
-  // On a phone the first tap can just highlight the row; tap again, then try Enter.
-  for (const retry of [() => point(page, result, touch), () => box.press('Enter')]) {
-    if (!(await result.isVisible({ timeout: 1500 }).catch(() => false))) break;
-    await pause(page, 1500);
-    if (await result.isVisible().catch(() => false)) await retry().catch(() => {});
+  await pause(page, 1500);
+  // Selecting a row shows the water on the map; its arrow button opens the water's page.
+  const open = result.locator('button, [role="button"]').last();
+  if (await open.isVisible().catch(() => false)) {
+    await point(page, open, touch).catch(() => {});
+  } else {
+    await box.press('Enter').catch(() => {});
   }
   await pause(page, 3500);
+  if (process.env.DEMO_DEBUG) await describe(page, `${touch ? 'mobile' : 'desktop'}-opened`);
 
   // Scroll the water's rules a little so the panel reads as live.
   const panel = page.getByText(/regulations|rules/i).first();
