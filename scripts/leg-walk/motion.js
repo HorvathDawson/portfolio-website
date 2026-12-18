@@ -74,7 +74,7 @@ export function makeMotion(env) {
   /** Lands from a fall: a small damped bounce of the hip. */
   const settle = (dur) =>
     seg(dur, (u, _t, f) => {
-      set(f.hipY + 0.035 * L * Math.exp(-5 * u) * Math.abs(Math.sin(Math.PI * 3 * u)), f.fx, f.fy);
+      set(f.hipY + 0.03 * L * Math.exp(-6 * u) * Math.abs(Math.sin(Math.PI * 4 * u)), f.fx, f.fy);
     });
 
   /** Walking: `cycles` gait cycles of `T` seconds; `quality` 1 = clean, lower = messier. */
@@ -103,6 +103,7 @@ export function makeMotion(env) {
     }
   }
   /** Ease the floor to a stop while moving into a pose (a stumble or trip). */
+  // Falls are timed close to free fall: the hip drops ~0.27 m, which takes about 0.24 s.
   const fallTo = (dur, target, carry = 0) => moveTo(dur, target, easeIn, carry);
 
   function walkLoop() {
@@ -122,7 +123,7 @@ export function makeMotion(env) {
     hold(0.3);
     moveTo(0.8, { hipY: mix(lying.hipY, hipRestY, 0.6), fx: 0.25 * L, fy: groundY });
     hold(0.6, 0.025, 7);
-    moveTo(0.35, { hipY: groundY + 0.16 * L, fx: 0.06 * L, fy: groundY }, easeIn);
+    moveTo(0.18, { hipY: groundY + 0.16 * L, fx: 0.06 * L, fy: groundY }, easeIn);
     settle(0.35);
     hold(0.25);
 
@@ -131,7 +132,7 @@ export function makeMotion(env) {
     moveTo(0.9, standing);
     hold(0.35, 0.012, 6);
     moveTo(0.25, { hipY: hipRestY - 0.03 * L, fx: standing.fx + 0.25 * L, fy: groundY + 0.25 * L }, easeOut);
-    fallTo(0.35, lying);
+    fallTo(0.24, lying);
     settle(0.4);
     hold(0.2);
 
@@ -148,7 +149,7 @@ export function makeMotion(env) {
       seg(0.3, (u) => setAngles(hipRestY, mix(startT1, 0.05, smooth(u)), mix(startT2, -0.4, smooth(u))));
       seg(0.9, (u) => setAngles(hipRestY - 0.06 * L * easeIn(u), 0.05 + 0.08 * Math.sin(9 * u), -0.4 - 4 * Math.PI * smooth(u)));
     }
-    fallTo(0.35, lying);
+    fallTo(0.24, lying);
     settle(0.35);
     hold(0.15);
 
@@ -157,7 +158,7 @@ export function makeMotion(env) {
     moveTo(0.8, standing);
     walk(2, T, 0.35);
     moveTo(0.2, { hipY: hipRestY - 0.06 * L, fx: cur.fx - 0.05 * L, fy: groundY + 0.02 * L }, smooth, speed * 0.2);
-    fallTo(0.4, lying, speed * 0.15);
+    fallTo(0.26, lying, speed * 0.1);
     settle(0.35);
     hold(0.15);
 
