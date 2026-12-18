@@ -1,0 +1,164 @@
+{
+  "dir": "scripts/car-render/model",
+  "groundZ": -200,
+  "midY": 1320,
+  "frameWidth": 640,
+  "frameHeight": 400,
+  "wheels": [
+    [
+      639,
+      2374,
+      115
+    ],
+    [
+      558,
+      -15,
+      146
+    ],
+    [
+      -620,
+      2374,
+      115
+    ],
+    [
+      -569,
+      20,
+      143
+    ]
+  ],
+  "groups": [
+    {
+      "name": "body",
+      "creases": false,
+      "explode": [
+        0,
+        900,
+        0
+      ]
+    },
+    {
+      "name": "engine",
+      "creases": false,
+      "explode": [
+        250,
+        500,
+        0
+      ]
+    },
+    {
+      "name": "frame",
+      "creases": true,
+      "creaseAngle": 35
+    },
+    {
+      "name": "front",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        500,
+        -150,
+        0
+      ]
+    },
+    {
+      "name": "rear",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        -500,
+        -150,
+        0
+      ]
+    },
+    {
+      "name": "wheels",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        0,
+        0,
+        700
+      ],
+      "split": true
+    },
+    {
+      "name": "driveline",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        0,
+        -300,
+        0
+      ]
+    },
+    {
+      "name": "steering",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        200,
+        250,
+        0
+      ]
+    },
+    {
+      "name": "misc",
+      "creases": true,
+      "creaseAngle": 40
+    }
+  ],
+  "shots": {
+    "threequarter": {
+      "yaw": 38,
+      "pitch": 12,
+      "fov": 28,
+      "distance": 10000,
+      "targetY": 500,
+      "margin": 0.04
+    },
+    "side": {
+      "yaw": 0,
+      "pitch": 3,
+      "fov": 22,
+      "distance": 12000,
+      "targetY": 550,
+      "margin": 0.04
+    },
+    "rear34": {
+      "yaw": -40,
+      "pitch": 14,
+      "fov": 28,
+      "distance": 10000,
+      "targetY": 500,
+      "margin": 0.04
+    },
+    "low34": {
+      "yaw": 30,
+      "pitch": 4,
+      "fov": 34,
+      "distance": 7500,
+      "targetY": 450,
+      "margin": 0.04
+    }
+  },
+  "style": {
+    "body": "#361c7d",
+    "gradient": [
+      "#f65e79",
+      "#8a3ab9",
+      "#4978f4"
+    ]
+  },
+  "wheelFixes": [
+    {
+      "centre": [
+        639,
+        2374,
+        6
+      ],
+      "halfWidth": 190,
+      "radius": 335,
+      "dz": 109
+    }
+  ]
+}
