@@ -1,0 +1,42 @@
+{
+  "_doc": "Walk-cycle render settings for the OpenSim2Real leg. See scripts/leg-walk/README.md.",
+  "output": {
+    "dir": "public/assets/projects/opensim2real",
+    "name": "leg-walk",
+    "frames": 24,
+    "frameWidth": 637,
+    "frameHeight": 824
+  },
+  "model": {
+    "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files).",
+    "up": [0, 0, 1],
+    "forward": [1, 0, 0],
+    "parts": [],
+    "hipPivot": [0, 0, 0],
+    "kneePivot": [0, 0, 0],
+    "footTip": [0, 0, 0]
+  },
+  "gait": {
+    "_doc": "Lengths are fractions of the full leg length (hip to knee + knee to foot).",
+    "height": 0.86,
+    "stride": 0.42,
+    "footOffset": 0.04,
+    "stepHeight": 0.12,
+    "stanceFraction": 0.6,
+    "bob": 0.015,
+    "knee": "forward"
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 8,
+    "margin": 0.06
+  },
+  "style": {
+    "body": "#86b6ef",
+    "crease": "#1d2f6b",
+    "creaseAngle": 25,
+    "outline": "#ffffff",
+    "ground": true,
+    "groundTicks": 2
+  }
+}
