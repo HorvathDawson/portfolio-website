@@ -166,7 +166,9 @@ async function visit(page, touch, started) {
     const target = page.getByRole('tab', { name: tab }).last();
     if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
     await point(page, target, touch).catch(() => {});
-    await pause(page, 2000);
+    // Let the tab's data arrive before lingering on it.
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await pause(page, 1500);
     if (/rules/i.test(String(tab))) {
       const b = await target.boundingBox();
       if (b) {
@@ -186,7 +188,7 @@ async function visit(page, touch, started) {
 }
 
 /** Longest recording kept, in seconds, so the files stay small; a longer visit loses its start. */
-const MAX_SECONDS = 26;
+const MAX_SECONDS = 32;
 
 function encode(video, start, { name, outWidth }) {
   const out = path.join(OUT, `${name}-demo.webp`);
