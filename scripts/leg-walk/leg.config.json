@@ -59,7 +59,7 @@
     ],
     "footTip": [
       249,
-      1905,
+      1970,
       161
     ],
     "hubPivot": [
@@ -85,10 +85,18 @@
     "cycleSeconds": 0.9
   },
   "camera": {
-    "_doc": "fit: 'all' keeps the post in frame, 'leg' frames just the leg (the boom runs off the edge).",
-    "yaw": -12,
-    "pitch": 2.5,
-    "margin": 0.07,
+    "_doc": "type 'perspective' (distance in leg lengths from target) or orthographic. fit: 'all' keeps the post in frame, 'leg' frames just the leg.",
+    "type": "perspective",
+    "fov": 45,
+    "distance": 1.9,
+    "target": [
+      0.2,
+      -0.45,
+      0
+    ],
+    "yaw": -30,
+    "pitch": 6,
+    "margin": 0.04,
     "fit": "all"
   },
   "style": {
@@ -102,7 +110,8 @@
       "#8a3ab9",
       "#4978f4"
     ],
-    "labels": true
+    "labels": true,
+    "cacti": true
   },
   "planarizer": {
     "_doc": "Monopod held upright by a boom to a central post behind it. Without boom/post parts a stand-in is drawn. radius: post to hip, as a fraction of leg length (ignored when model.hubPivot is set).",

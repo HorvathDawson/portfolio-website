@@ -136,8 +136,9 @@ async function loadLeg() {
 
 const leg = await loadLeg();
 const plan = cfg.planarizer ?? { enabled: false };
-const L1 = leg.knee.length();
-const L2 = leg.footTip.distanceTo(leg.knee);
+// Link lengths in the walk plane (the foot can sit off the hip's plane, along the joint axis).
+const L1 = Math.hypot(leg.knee.x, leg.knee.y);
+const L2 = Math.hypot(leg.footTip.x - leg.knee.x, leg.footTip.y - leg.knee.y);
 const L = L1 + L2;
 const thigh0 = Math.atan2(leg.knee.y, leg.knee.x);
 const shin0 = Math.atan2(leg.footTip.y - leg.knee.y, leg.footTip.x - leg.knee.x);
@@ -261,7 +262,8 @@ const N = frames.length;
 
 // The loop must close: snap the floor's total turn to a quarter turn (the base
 // plate is square) and space the track ticks evenly within it.
-const trackR = hub ? Math.hypot(hub.x, hub.z) : 1;
+// The track is the circle the foot itself runs on, around the post's axis.
+const trackR = hub ? Math.hypot(hub.x, hub.z - leg.footTip.z) : 1;
 const rawTurn = frames[N - 1].travel / trackR;
 const totalTurn = Math.max(1, Math.round(rawTurn / (Math.PI / 2))) * (Math.PI / 2);
 const turnScale = rawTurn > 0 ? totalTurn / rawTurn : 0;
@@ -287,10 +289,17 @@ const cam = cfg.camera;
 const yaw = THREE.MathUtils.degToRad(cam.yaw);
 const pitch = THREE.MathUtils.degToRad(cam.pitch);
 const viewDir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01 * L, 20 * L);
-camera.position.copy(viewDir).multiplyScalar(8 * L);
-camera.lookAt(0, 0, 0);
+// Orthographic by default; `perspective` puts a camera `distance` leg-lengths from
+// `target` (leg-lengths, walk plane), so the leg looms and the post recedes.
+const perspective = cam.type === 'perspective';
+const camTarget = new THREE.Vector3(...(cam.target ?? [0, 0, 0])).multiplyScalar(L);
+const camera = perspective
+  ? new THREE.PerspectiveCamera(cam.fov ?? 40, FW / FH, 0.05 * L, 30 * L)
+  : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01 * L, 20 * L);
+camera.position.copy(viewDir).multiplyScalar((perspective ? cam.distance ?? 2.5 : 8) * L).add(camTarget);
+camera.lookAt(camTarget);
 camera.updateMatrixWorld(true);
+camera.updateProjectionMatrix();
 sun.position.copy(camera.position).add(new THREE.Vector3(-3 * L, 6 * L, 0));
 
 const box = new THREE.Box2(new THREE.Vector2(Infinity, Infinity), new THREE.Vector2(-Infinity, -Infinity));
@@ -303,7 +312,9 @@ for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 60))) {
     const pos = mesh.geometry.attributes.position;
     const stepN = fitStep;
     for (let j = 0; j < pos.count; j += stepN) {
-      tmp.fromBufferAttribute(pos, j).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      tmp.fromBufferAttribute(pos, j).applyMatrix4(mesh.matrixWorld);
+      if (perspective) tmp.project(camera);
+      else tmp.applyMatrix4(camera.matrixWorldInverse);
       box.expandByPoint(new THREE.Vector2(tmp.x, tmp.y));
     }
   }
@@ -313,10 +324,22 @@ for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 60))) {
   const c = box.getCenter(new THREE.Vector2());
   let w = size.x * (1 + 2 * cam.margin);
   let h = size.y * (1 + 2 * cam.margin);
-  if (w / h > FW / FH) h = w * (FH / FW);
-  else w = h * (FW / FH);
-  Object.assign(camera, { left: c.x - w / 2, right: c.x + w / 2, top: c.y + h / 2, bottom: c.y - h / 2 });
-  camera.updateProjectionMatrix();
+  if (perspective) {
+    // Box is in NDC of a FW x FH view: crop that view to the box (same aspect).
+    const full = { w: 10000, h: 10000 * (FH / FW) };
+    w *= full.w / 2;
+    h *= full.h / 2;
+    if (w / h > FW / FH) h = w * (FH / FW);
+    else w = h * (FW / FH);
+    const cx = ((c.x + 1) / 2) * full.w;
+    const cy = ((1 - c.y) / 2) * full.h;
+    camera.setViewOffset(full.w, full.h, cx - w / 2, cy - h / 2, w, h);
+  } else {
+    if (w / h > FW / FH) h = w * (FH / FW);
+    else w = h * (FW / FH);
+    Object.assign(camera, { left: c.x - w / 2, right: c.x + w / 2, top: c.y + h / 2, bottom: c.y - h / 2 });
+    camera.updateProjectionMatrix();
+  }
 }
 
 // ---------- Line-art pass (silhouettes from depth + normals) ----------
@@ -326,10 +349,23 @@ const normalTarget = new THREE.WebGLRenderTarget(W, H, { depthTexture, type: THR
 const edgeQuad = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
   new THREE.ShaderMaterial({
-    uniforms: { tNormal: { value: normalTarget.texture }, tDepth: { value: depthTexture }, texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) } },
+    uniforms: {
+      tNormal: { value: normalTarget.texture },
+      tDepth: { value: depthTexture },
+      texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) },
+      near: { value: camera.near },
+      far: { value: camera.far },
+      persp: { value: perspective ? 1 : 0 },
+      edgeDepth: { value: 0.06 * L },
+    },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tNormal; uniform sampler2D tDepth; uniform vec2 texel; varying vec2 vUv;
+      uniform float near; uniform float far; uniform float persp; uniform float edgeDepth;
+      // Depth buffer value -> distance from the camera (world units).
+      float lin(float d) {
+        return persp > 0.5 ? (near * far) / (far - d * (far - near)) : near + d * (far - near);
+      }
       void main() {
         float d = texture2D(tDepth, vUv).r;
         vec3 n = texture2D(tNormal, vUv).rgb;
@@ -338,7 +374,7 @@ const edgeQuad = new THREE.Mesh(
           vec2 o = texel * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1));
           float d2 = texture2D(tDepth, vUv + o).r;
           vec3 n2 = texture2D(tNormal, vUv + o).rgb;
-          e = max(e, smoothstep(0.003, 0.006, abs(d - d2)));
+          e = max(e, smoothstep(edgeDepth * 0.5, edgeDepth, abs(lin(d) - lin(d2))));
           e = max(e, smoothstep(0.35, 0.6, length(n - n2)) * step(d, 0.999999));
         }
         gl_FragColor = vec4(vec3(e), e);
@@ -394,21 +430,19 @@ function project(x, y, z) {
 function drawTrack(ctx, i, color, alpha) {
   const R = trackR;
   const cz = hub.z;
-  const at = (phi, r = R) => project(r * Math.sin(phi), groundY, cz + r * Math.cos(phi));
+  const at = (phi, r = R) => project(hub.x + r * Math.sin(phi), groundY, cz + r * Math.cos(phi));
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
-  // A faint floor disc under the post, so its base reads as standing on the floor.
+  // A faint pad on the floor around the post, so its base reads as standing on the floor.
   const segs = 180;
   ctx.beginPath();
-  for (let i = 0; i <= segs; i++) ctx.lineTo(...at((i / segs) * 2 * Math.PI, R + 0.12 * L));
-  const edgeFade = ctx.createLinearGradient(0, 0, FW, 0);
-  edgeFade.addColorStop(0, 'rgba(255,255,255,0)');
-  edgeFade.addColorStop(0.12, color);
-  edgeFade.addColorStop(0.88, color);
-  edgeFade.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = edgeFade;
-  ctx.globalAlpha = alpha * 0.07;
+  for (let i = 0; i <= segs; i++) {
+    const phi = (i / segs) * 2 * Math.PI;
+    ctx.lineTo(...project(hub.x + 0.45 * L * Math.sin(phi), groundY, cz + 0.45 * L * Math.cos(phi)));
+  }
+  ctx.fillStyle = color;
+  ctx.globalAlpha = alpha * 0.12;
   ctx.fill();
   // The near side of the ring is bright, the far side (behind the post) faint.
   const fade = (phi) => alpha * (0.12 + 0.88 * Math.max(0, Math.cos(phi)) ** 0.5);
@@ -432,7 +466,39 @@ function drawTrack(ctx, i, color, alpha) {
     ctx.lineTo(...at(phi, R + 0.1 * L));
     ctx.stroke();
   }
+  if (style.cacti) drawCacti(ctx, i, fade);
   ctx.restore();
+}
+
+// Little pixel-art cacti fixed to the floor, just outside the track, so they
+// roll past as the floor turns (an endless-runner nod).
+const CACTI = [
+  ['...#...', '..###..', '..###.#', '#.###.#', '#.#####', '#####..', '..###..', '..###..', '..###..', '..###..'],
+  ['..#..', '..#.#', '#.#.#', '#.###', '###..', '..#..', '..#..'],
+  ['..#..#.', '..#..#.', '#.#..##', '###..#.', '.##.###', '.#####.', '..###..', '..###..'],
+];
+function drawCacti(ctx, i, fade) {
+  const r = trackR + 0.22 * L;
+  const spacing = (2 * Math.PI) / Math.round((2 * Math.PI) / 0.3);
+  const turn = floorTurnAt(i);
+  for (let k = 0; k * spacing < 2 * Math.PI; k++) {
+    const phi = k * spacing + 0.07 * Math.sin(k * 7.3) - turn;
+    const wrapped = Math.atan2(Math.sin(phi), Math.cos(phi));
+    if (Math.cos(wrapped) < 0.5) continue;
+    const art = CACTI[k % CACTI.length];
+    const h = (0.06 + 0.015 * ((k * 5) % 3)) * L;
+    const px = hub.x + r * Math.sin(wrapped);
+    const pz = hub.z + r * Math.cos(wrapped);
+    const [bx, by] = project(px, groundY, pz);
+    const [, ty] = project(px, groundY + h, pz);
+    const cell = (by - ty) / art.length;
+    ctx.globalAlpha = fade(wrapped);
+    art.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch === '#') ctx.fillRect(bx + (x - row.length / 2) * cell, by - (art.length - y) * cell, cell + 0.3, cell + 0.3);
+      });
+    });
+  }
 }
 
 /** Draws frame i's ground into a frame-sized canvas. */
