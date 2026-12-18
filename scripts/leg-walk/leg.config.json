@@ -4,33 +4,64 @@
     "dir": "public/assets/projects/opensim2real",
     "name": "leg-walk",
     "frames": 24,
-    "frameWidth": 637,
-    "frameHeight": 824
+    "frameWidth": 640,
+    "frameHeight": 500
   },
   "model": {
-    "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files).",
+    "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files). Real model: STLs made from Dawson's planar-monopod STEP by prepare-monopod.mjs (CAD mm, z up, boom along +y).",
     "up": [
       0,
       0,
       1
     ],
     "forward": [
-      1,
+      -1,
       0,
       0
     ],
-    "parts": [],
+    "parts": [
+      {
+        "link": "base",
+        "file": "scripts/leg-walk/model/base.stl"
+      },
+      {
+        "link": "thigh",
+        "file": "scripts/leg-walk/model/thigh.stl"
+      },
+      {
+        "link": "shin",
+        "file": "scripts/leg-walk/model/shin.stl"
+      },
+      {
+        "link": "boom",
+        "file": "scripts/leg-walk/model/boom.stl"
+      },
+      {
+        "link": "post",
+        "file": "scripts/leg-walk/model/post.stl"
+      }
+    ],
     "hipPivot": [
-      0,
-      0,
-      0
+      -4,
+      1905,
+      454
     ],
     "kneePivot": [
-      0,
-      0,
-      0
+      91.5,
+      1905,
+      287.5
     ],
     "footTip": [
+      249,
+      1905,
+      161
+    ],
+    "hubPivot": [
+      0,
+      0,
+      104
+    ],
+    "groundPoint": [
       0,
       0,
       0
@@ -47,9 +78,11 @@
     "knee": "forward"
   },
   "camera": {
-    "yaw": -35,
-    "pitch": 14,
-    "margin": 0.06
+    "_doc": "fit: 'all' keeps the post in frame, 'leg' frames just the leg (the boom runs off the edge).",
+    "yaw": -12,
+    "pitch": 8,
+    "margin": 0.07,
+    "fit": "all"
   },
   "style": {
     "body": "#86b6ef",

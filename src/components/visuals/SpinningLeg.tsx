@@ -10,18 +10,22 @@ type SpriteLegProps = {
   outline: string;
   /** Shaded strip, cross-faded in on hover. */
   colored: string;
-  /** Frames in each strip (one row, each frame 637 x 824). */
+  /** Frames in each strip (one row). */
   frames: number;
+  /** One frame's size in pixels (sets the aspect ratio). */
+  frameWidth: number;
+  frameHeight: number;
   /** One full loop, in seconds. */
   duration: number;
 };
 
 /** The OpenSim2Real leg drawn from two sprite strips (outline at rest, colour on hover). */
-const SpriteLeg: React.FC<SpriteLegProps> = ({ outline, colored, frames, duration }) => {
+const SpriteLeg: React.FC<SpriteLegProps> = ({ outline, colored, frames, frameWidth, frameHeight, duration }) => {
+  const aspect = `${frameWidth} / ${frameHeight}`;
   const vars = { '--leg-frames': frames, '--leg-duration': `${duration}s` } as React.CSSProperties;
   return (
     // Fills the card media height and centres the leg at its own aspect ratio.
-    <div style={{ width: 'auto', height: '100%', maxHeight: '100%', aspectRatio: '637/824', margin: '0 auto', position: 'relative' }}>
+    <div style={{ width: 'auto', height: '100%', maxHeight: '100%', aspectRatio: aspect, margin: '0 auto', position: 'relative' }}>
       <div
         style={{
           position: 'absolute',
@@ -34,8 +38,8 @@ const SpriteLeg: React.FC<SpriteLegProps> = ({ outline, colored, frames, duratio
           overflow: 'hidden'
         }}
       >
-        {/* Largest 637:824 box that fits the wrapper */}
-        <div style={{ position: 'relative', aspectRatio: '637 / 824', width: '100%', height: 'auto', maxHeight: '100%', maxWidth: '100%', ...vars }}>
+        {/* Largest box of the frame's aspect that fits the wrapper */}
+        <div style={{ position: 'relative', aspectRatio: aspect, width: '100%', height: 'auto', maxHeight: '100%', maxWidth: '100%', ...vars }}>
           <div
             className="spinning-leg-layer background-layer"
             style={{ backgroundImage: `url(${outline})`, opacity: 1, zIndex: 1 }}
@@ -51,7 +55,7 @@ const SpriteLeg: React.FC<SpriteLegProps> = ({ outline, colored, frames, duratio
 };
 
 /** The leg turning on the spot (pre-rendered 24-frame spin). */
-export const SpinningLeg: React.FC = () => <SpriteLeg outline={spinOutline} colored={spinColored} frames={24} duration={2} />;
+export const SpinningLeg: React.FC = () => <SpriteLeg outline={spinOutline} colored={spinColored} frames={24} frameWidth={637} frameHeight={824} duration={2} />;
 
-/** The leg walking in place over scrolling ground (rendered by scripts/render-leg-walk.mjs). */
-export const WalkingLeg: React.FC = () => <SpriteLeg outline={walkOutline} colored={walkColored} frames={24} duration={1.6} />;
+/** The monopod walking on its planarizer (rendered by scripts/render-leg-walk.mjs from the CAD). */
+export const WalkingLeg: React.FC = () => <SpriteLeg outline={walkOutline} colored={walkColored} frames={24} frameWidth={640} frameHeight={500} duration={1.6} />;

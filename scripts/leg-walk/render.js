@@ -128,6 +128,7 @@ async function loadLeg() {
     knee: v3(m.kneePivot).applyMatrix4(toPlane),
     footTip: v3(m.footTip).applyMatrix4(toPlane),
     hub: m.hubPivot ? v3(m.hubPivot).applyMatrix4(toPlane) : null,
+    groundY: m.groundPoint ? v3(m.groundPoint).applyMatrix4(toPlane).y : null,
     placeholder: false,
   };
 }
@@ -178,12 +179,12 @@ const base = new THREE.Group();
 const thighJoint = new THREE.Group();
 const kneeJoint = new THREE.Group();
 kneeJoint.position.copy(leg.knee);
-scene.add(base);
 base.add(thighJoint);
 thighJoint.add(kneeJoint);
 addLink(leg.base, base, new THREE.Vector3());
 addLink(leg.thigh, thighJoint, new THREE.Vector3());
 addLink(leg.shin, kneeJoint, leg.knee);
+const legMeshCount = meshes.length;
 
 // ---------- Planarizer (boom to a central post, behind the leg) ----------
 
@@ -206,18 +207,38 @@ function placeholderPlanarizer(hub, groundTop) {
   return { boom, post };
 }
 
+// Floor height in the walk plane (the hip is at the origin in the model's own pose).
+const groundY = leg.groundY ?? -cfg.gait.height * L;
+
+// The hip housing is clamped to the end of the boom, so it rides the boom as
+// the boom pitches about its hinge on the post; the post stays put.
 let hub = null;
 const boomJoint = new THREE.Group();
 if (plan.enabled) {
-  const groundTop = -cfg.gait.height * L;
   hub = leg.hub ?? new THREE.Vector3(0, (plan.hubHeight ?? 0.1) * L, -plan.radius * L);
-  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [] } : placeholderPlanarizer(hub, groundTop);
+  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [] } : placeholderPlanarizer(hub, groundY);
   boomJoint.position.copy(hub);
   scene.add(boomJoint);
+  const onBoom = new THREE.Group();
+  onBoom.position.copy(hub).negate();
+  boomJoint.add(onBoom);
+  onBoom.add(base);
   addLink(parts.boom, boomJoint, hub);
   addLink(parts.post, scene, new THREE.Vector3());
+} else {
+  scene.add(base);
 }
-const boomLength = hub ? Math.hypot(hub.x, hub.z) : Infinity;
+
+/** Boom pitch (about the hub's x axis) that puts the hip at height y. */
+function boomPitchFor(y) {
+  const dy = -hub.y;
+  const dz = -hub.z;
+  const rho = Math.hypot(dy, dz);
+  const phi = Math.atan2(dz, dy);
+  const a = Math.acos(THREE.MathUtils.clamp((y - hub.y) / rho, -1, 1));
+  const options = [a - phi, -a - phi].map((t) => Math.atan2(Math.sin(t), Math.cos(t)));
+  return options.sort((p, q) => Math.abs(p) - Math.abs(q))[0];
+}
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x2a1f6e, 1.4));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -227,12 +248,12 @@ scene.add(sun.target);
 // ---------- Gait ----------
 
 const gait = cfg.gait;
-const groundY = -gait.height * L;
+const hipRestY = groundY + gait.height * L;
 const stride = gait.stride * L;
 const S = gait.stanceFraction;
 const cycleTravel = stride / S; // ground moved per cycle (the stance foot stays put on it)
 
-/** Foot target (walk plane, relative to the hip at rest) and hip bob at phase p in [0, 1). */
+/** Foot target (world, x relative to the hip) and hip height at phase p in [0, 1). */
 function gaitAt(p) {
   let x;
   let y = groundY;
@@ -244,14 +265,20 @@ function gaitAt(p) {
     y += gait.stepHeight * L * Math.sin(Math.PI * q) ** 1.5;
   }
   const bob = gait.bob * L * Math.cos(2 * Math.PI * (p - S / 2));
-  return { foot: new THREE.Vector2(x + gait.footOffset * L, y), bob };
+  return { foot: new THREE.Vector2(x + gait.footOffset * L, y), hipY: hipRestY + bob };
 }
 
 function pose(p) {
-  const { foot, bob } = gaitAt(p);
-  base.position.y = bob;
-  if (hub) boomJoint.rotation.x = -Math.asin(THREE.MathUtils.clamp(bob / boomLength, -1, 1));
-  const f = new THREE.Vector2(foot.x, foot.y - bob);
+  const { foot, hipY } = gaitAt(p);
+  if (hub) boomJoint.rotation.x = boomPitchFor(hipY);
+  else base.position.y = hipY;
+  thighJoint.rotation.z = 0;
+  kneeJoint.rotation.z = 0;
+  scene.updateMatrixWorld(true);
+  // Solve the leg in the hip housing's own frame (it tilts slightly with the boom).
+  const hipWorld = base.getWorldPosition(new THREE.Vector3());
+  const local = base.worldToLocal(new THREE.Vector3(hipWorld.x + foot.x, foot.y, hipWorld.z));
+  const f = new THREE.Vector2(local.x, local.y);
   const d = THREE.MathUtils.clamp(f.length(), Math.abs(L1 - L2) + 1e-6, L - 1e-6);
   const toFoot = Math.atan2(f.y, f.x);
   const atHip = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
@@ -279,7 +306,7 @@ const box = new THREE.Box2(new THREE.Vector2(Infinity, Infinity), new THREE.Vect
 const tmp = new THREE.Vector3();
 for (let i = 0; i < N; i++) {
   pose(i / N);
-  for (const mesh of meshes) {
+  for (const mesh of cam.fit === 'leg' ? meshes.slice(0, legMeshCount) : meshes) {
     const pos = mesh.geometry.attributes.position;
     const stepN = Math.max(1, Math.floor(pos.count / 20000));
     for (let j = 0; j < pos.count; j += stepN) {
@@ -379,8 +406,8 @@ function drawTrack(ctx, ox, p, color, alpha) {
   ctx.translate(ox, 0);
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
-  // Nearer parts of the ring are brighter; the far side fades into the back.
-  const fade = (phi) => alpha * (0.25 + 0.75 * (0.5 + 0.5 * Math.cos(phi)) ** 2);
+  // Only the near half of the ring is drawn, fading out towards the sides.
+  const fade = (phi) => alpha * Math.max(0, Math.cos(phi)) ** 0.5;
   const segs = 180;
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * 2 * Math.PI;

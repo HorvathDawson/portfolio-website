@@ -9,6 +9,18 @@
 `WalkingLeg` in `src/components/visuals/SpinningLeg.tsx` plays them. With no model
 in the config the script renders a built-in **placeholder** leg.
 
+## The OpenSim2Real monopod (current config)
+
+The model is Dawson's `planar-monopod-assembly.step` (Onshape export, kept in the project
+files, not in git: 32 MB). Split it into per-link STLs first (about 2 minutes):
+
+    node scripts/leg-walk/prepare-monopod.mjs path/to/planar-monopod-assembly.step
+    node scripts/render-leg-walk.mjs
+
+`leg.config.json` already holds its joint points (hip bearing, knee pulley, foot tip,
+boom hinge, floor). If the CAD changes, re-check the `KNEE`/`HIP` constants in
+`prepare-monopod.mjs` and the points in the config.
+
 Needs Playwright once: `npm install --no-save playwright && npx playwright install chromium`.
 Add `--frames-dir /tmp/leg` to also get contact sheets for checking the motion.
 A render takes about 2 minutes on a CPU-only machine.
