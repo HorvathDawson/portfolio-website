@@ -72,7 +72,12 @@ const Door: React.FC<{ x: number }> = ({ x }) => {
   );
 };
 
-export const GarageBuilding: React.FC = () => (
+type CarArt = Pick<Bay, 'outline' | 'colored' | 'art' | 'carWidth'>;
+
+/** `cars` swaps in other art for a bay's car, by bay id ('a40', 'az1'). */
+export const GarageBuilding: React.FC<{ cars?: Record<string, CarArt> }> = ({ cars = {} }) => {
+  const bays = BAYS.map((bay) => ({ ...bay, ...cars[bay.id] }));
+  return (
   <div className="gb-frame">
   <div className="gb" style={{ aspectRatio: `${W} / ${H}`, width: `min(100cqw, 100cqh * ${W / H})` }}>
     {/* Building shell and the lit bay interiors, behind the cars. */}
@@ -94,7 +99,7 @@ export const GarageBuilding: React.FC = () => (
       <rect x={40} y={110} width={720} height={FLOOR - 110} className="gb-line gb-wall" />
       <line x1={400} x2={400} y1={110} y2={FLOOR} className="gb-line" />
 
-      {BAYS.map((bay, i) => (
+      {bays.map((bay, i) => (
         <g key={bay.id}>
           {/* Bay name on the fascia */}
           <text x={bay.x + OPEN_W / 2} y={158} className="gb-bay-name">{bay.name}</text>
@@ -132,7 +137,7 @@ export const GarageBuilding: React.FC = () => (
     </svg>
 
     {/* Cars, parked on the bay floors */}
-    {BAYS.map((bay) => {
+    {bays.map((bay) => {
       const h = (bay.carWidth * bay.art[1]) / bay.art[0];
       const left = bay.x + (OPEN_W - bay.carWidth) / 2;
       return (
@@ -150,7 +155,7 @@ export const GarageBuilding: React.FC = () => (
     {/* Doors (in front of the cars) and the neon sign */}
     <svg className="gb-layer gb-front" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
       <defs>
-        {BAYS.map((bay) => (
+        {bays.map((bay) => (
           <clipPath key={bay.id} id={`gb-clip-${bay.id}`}>
             <rect x={bay.x} y={OPEN_TOP} width={OPEN_W} height={FLOOR - OPEN_TOP} />
           </clipPath>
@@ -160,7 +165,7 @@ export const GarageBuilding: React.FC = () => (
           <feMerge><feMergeNode in="blur" /><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
       </defs>
-      {BAYS.map((bay) => (
+      {bays.map((bay) => (
         <g key={bay.id} clipPath={`url(#gb-clip-${bay.id})`}>
           <Door x={bay.x} />
         </g>
@@ -178,3 +183,4 @@ export const GarageBuilding: React.FC = () => (
   </div>
   </div>
 );
+};

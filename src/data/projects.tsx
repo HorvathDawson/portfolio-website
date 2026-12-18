@@ -74,6 +74,69 @@ export const projects: Project[] = [
     linkVisual: true,
     visual: <GarageBuilding />,
   },
+  // Garage card options for Dawson to compare (?drafts on the preview). Remove once one is picked.
+  {
+    id: 'garage-option-b1',
+    category: 'Option B1: A40 render, three-quarter',
+    title: 'The Garage',
+    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
+    link: '/garage',
+    buttonText: 'Enter the Garage',
+    internal: true,
+    linkVisual: true,
+    visual: (
+      <LayeredArt
+        width={617}
+        height={335}
+        data-scroll
+        layers={[
+          { layer: 'foreground', src: '/assets/projects/a40-render/threequarter-colored.webp' },
+          { layer: 'background', src: '/assets/projects/a40-render/threequarter-outline.webp' },
+        ]}
+      />
+    ),
+    animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
+    draft: true,
+  },
+  {
+    id: 'garage-option-b2',
+    category: 'Option B2: A40 render, side',
+    title: 'The Garage',
+    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
+    link: '/garage',
+    buttonText: 'Enter the Garage',
+    internal: true,
+    linkVisual: true,
+    visual: (
+      <LayeredArt
+        width={640}
+        height={239}
+        data-scroll
+        layers={[
+          { layer: 'foreground', src: '/assets/projects/a40-render/side-colored.webp' },
+          { layer: 'background', src: '/assets/projects/a40-render/side-outline.webp' },
+        ]}
+      />
+    ),
+    animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
+    draft: true,
+  },
+  {
+    id: 'garage-option-c',
+    category: 'Option C: render in the garage',
+    title: 'The Garage',
+    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
+    link: '/garage',
+    buttonText: 'Enter the Garage',
+    internal: true,
+    linkVisual: true,
+    visual: (
+      <GarageBuilding
+        cars={{ a40: { outline: '/assets/projects/a40-render/side-outline.webp', colored: '/assets/projects/a40-render/side-colored.webp', art: [640, 239], carWidth: 290 } }}
+      />
+    ),
+    draft: true,
+  },
   {
     id: 'self-driving-car',
     category: 'Simulation',
