@@ -46,6 +46,16 @@
       ]
     },
     {
+      "name": "enginebrep",
+      "creases": true,
+      "creaseAngle": 40,
+      "explode": [
+        250,
+        500,
+        0
+      ]
+    },
+    {
       "name": "frame",
       "creases": true,
       "creaseAngle": 35
