@@ -34,5 +34,11 @@ export const absoluteUrl = (path: string) => new URL(path, SITE_URL).href;
  */
 export const RESUME_GENERATOR_PATH = '/resume-generator/';
 export const RESUME_VIEW_PATH = `${RESUME_GENERATOR_PATH}?resume=dawson&mode=view`;
+/**
+ * The PAPR project site (project page, phone app, flasher), served by the papr
+ * Worker at /papr/ (its own repo: github.com/HorvathDawson/papr).
+ */
+export const PAPR_PATH = '/papr/';
+
 /** The pages, scaled to fit and scrolling a page at a time, for the tablet on the Resume card. */
 export const RESUME_EMBED_PATH = `${RESUME_GENERATOR_PATH}?resume=dawson&mode=embed`;

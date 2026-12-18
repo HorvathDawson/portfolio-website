@@ -1,13 +1,14 @@
 import type { ReactElement } from 'react';
 import { LayeredArt } from '../components/visuals/LayeredArt';
-import { SpinningLeg } from '../components/visuals/SpinningLeg';
+import { WalkingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
-import { RESUME_VIEW_PATH } from './site';
+import { PaprExplode } from '../components/visuals/PaprExplode';
+import { PAPR_PATH, RESUME_VIEW_PATH } from './site';
 
 /**
  * Transform for one `[data-scroll]` part of a card's visual, given the card's
@@ -43,9 +44,9 @@ const BUELL_ANGLE = (60 * Math.PI) / 180;
 export const projects: Project[] = [
   {
     id: 'bc-fishing-regulations',
-    category: 'Web App',
+    category: 'Web & Mobile App',
     title: 'Can I Fish This?',
-    description: 'A web app that simplifies BC fishing regulations, helping anglers quickly find what they can fish, where, and when.',
+    description: 'BC\'s freshwater fishing regulations on a map, on the web with phone apps on the way: search any of nearly 20,000 waters to see what you can fish, where and when, with live water conditions.',
     link: 'https://canifishthis.ca',
     buttonText: 'Visit Site',
     // Screens play recordings of the live site from scripts/record-demos.mjs (the "Record demos" GitHub Action).
@@ -60,7 +61,7 @@ export const projects: Project[] = [
     description: 'OpenSim2Real is an open-source project building a simple, inexpensive platform for Sim2Real robotics research.',
     link: 'https://opensim2real.github.io/os2r-superbuild/docs/index.html',
     buttonText: 'Explore More',
-    visual: <SpinningLeg />,
+    visual: <WalkingLeg />,
   },
   {
     id: 'garage',
@@ -109,6 +110,16 @@ export const projects: Project[] = [
     ),
     animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
     draft: true,
+  },
+  {
+    id: 'papr',
+    category: 'In Progress',
+    title: 'DIY PAPR',
+    description: 'A 3D-printed powered air-purifying respirator: parametric Onshape parts, ESP32-S3 firmware that measures the airflow across a venturi and holds it steady, and a Web Bluetooth phone app.',
+    link: PAPR_PATH,
+    buttonText: 'See the Build',
+    visual: <PaprExplode />,
+    linkVisual: true,
   },
   {
     id: 'self-driving-car',

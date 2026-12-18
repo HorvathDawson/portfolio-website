@@ -11,7 +11,10 @@
 //   desktop-demo.webp, mobile-demo.webp          animated, looping
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
 //
-// Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_SEARCH (the
+// DEMO_DEBUG=1 logs what the page shows once the water's page opens.
+// Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
+// water's page the phone opens after the search, default "Rules,Conditions,Rules"; it also has
+// Facts and Map), DEMO_RAIL_TABS (side-rail tabs the desktop opens, default "Conditions,Rules"), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
 // "Name: value" header sent with every request. canifishthis.ca sits behind
 // Cloudflare's bot check, which stops browsers on GitHub's servers; a WAF rule
@@ -69,6 +72,41 @@ async function point(page, locator, touch) {
   await page.mouse.up();
 }
 
+/** Tabs of a water's page (phone) and of the side rail (desktop) to open in turn. */
+const TABS = (process.env.DEMO_TABS ?? 'Rules,Conditions,Rules').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+const RAIL_TABS = (process.env.DEMO_RAIL_TABS ?? 'Conditions,Rules').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+
+/**
+ * Get through the first-visit screens: on the phone layout a "Before you fish"
+ * disclaimer and a units choice, then (both layouts) a guided tour, "Find a
+ * water · 1 of 5". Each is closed by its own button; they can open a few
+ * seconds after the map, so the first one is given time to appear.
+ */
+const ONBOARDING = /^\s*(i understand|continue|skip|got it)\s*$/i;
+async function dismissTour(page, touch, wait = 12_000) {
+  for (let step = 0; step < 8; step++) {
+    const next = page.getByRole('button', { name: ONBOARDING }).or(page.getByText(ONBOARDING)).first();
+    if (!(await next.waitFor({ state: 'visible', timeout: step ? 2500 : wait }).then(() => true, () => false))) return;
+    const label = (await next.textContent().catch(() => ''))?.trim();
+    await (touch ? next.tap() : next.click()).catch(() => next.click({ force: true }).catch(() => {}));
+    await pause(page, 600);
+    if (await next.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape').catch(() => {});
+      await pause(page, 400);
+    }
+    console.log(`  closed a first-visit screen (${label})`);
+  }
+}
+
+/** The search's suggestion for SEARCH: an option of the combobox's list, or failing that any matching row. */
+function searchResult(page) {
+  const name = new RegExp(SEARCH, 'i');
+  return page
+    .getByRole('option', { name })
+    .or(page.locator('[role="listbox"] *, ul li, button, a').filter({ hasText: name }))
+    .first();
+}
+
 /** The scripted visit. Returns seconds from the start of the video where the recording should begin. */
 async function visit(page, touch, started) {
   await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -84,8 +122,10 @@ async function visit(page, touch, started) {
   const loading = page.getByText(/loading waterbody data/i);
   await loading.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   await loading.waitFor({ state: 'hidden', timeout: 120_000 });
+  // First visits get a short guided tour ("Find a water · 1 of 5"); skip it.
+  await dismissTour(page, touch);
   const box = page
-    .locator('input[type="search"], input[placeholder*="search" i], [role="searchbox"], [role="combobox"], input[aria-label*="search" i]')
+    .locator('[role="combobox"], input[type="search"], input[placeholder*="search" i], [role="searchbox"], input[aria-label*="search" i]')
     .first();
   await box.waitFor({ state: 'visible', timeout: 30_000 });
   // Rest the cursor just below the search box, so getting there takes a moment,
@@ -97,38 +137,77 @@ async function visit(page, touch, started) {
   const begin = (Date.now() - started) / 1000 - 1.2;
 
   // Look the waterbody up and open it.
+  await dismissTour(page, touch, 500); // in case it came back
   await point(page, box, touch);
   await box.pressSequentially(SEARCH, { delay: 90 });
+  // If the typing went elsewhere (a late overlay took focus), put the name in directly.
+  if (!(await box.inputValue().catch(() => '')).toLowerCase().includes(SEARCH.toLowerCase())) {
+    await dismissTour(page, touch, 500);
+    await box.fill(SEARCH);
+  }
   await pause(page, 900);
-  const result = page.locator('[role="option"], li, button, a').filter({ hasText: new RegExp(SEARCH, 'i') }).first();
+  const result = searchResult(page);
   await result.waitFor({ state: 'visible', timeout: 15_000 });
   await point(page, result, touch);
-  // On a phone the first tap can just highlight the row; tap again, then try Enter.
-  for (const retry of [() => point(page, result, touch), () => box.press('Enter')]) {
-    if (!(await result.isVisible({ timeout: 1500 }).catch(() => false))) break;
-    await pause(page, 1500);
-    if (await result.isVisible().catch(() => false)) await retry().catch(() => {});
+  await pause(page, 1500);
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  await pause(page, 2500);
+
+  if (!touch) {
+    // Desktop: the water's own page is mostly white space at this size, so stay
+    // on the map, with the lake drawn and the search list beside it, and switch
+    // the side rail's layers (Conditions colours the rivers by flow).
+    for (const tab of RAIL_TABS) {
+      const target = page.getByRole('tab', { name: tab }).first();
+      if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+      await point(page, target, touch).catch(() => {});
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+      await pause(page, 3500);
+    }
+    if (process.env.DEMO_DEBUG) await describe(page, 'desktop-end');
+    return begin;
+  }
+
+  // Phone: selecting a row shows the water on the map; its arrow button opens the water's page.
+  // (The row is a "Show … on the map" button; the arrow is its sibling.)
+  const open = result.locator('xpath=..').locator('button, [role="button"]').last();
+  if (await open.isVisible().catch(() => false)) {
+    await point(page, open, touch).catch(() => {});
+  } else {
+    await box.press('Enter').catch(() => {});
   }
   await pause(page, 3500);
+  if (process.env.DEMO_DEBUG) await describe(page, 'mobile-opened');
 
-  // Scroll the regulations a little so the panel reads as live.
-  const panel = page.getByText(/regulations/i).first();
-  if (!touch && (await panel.isVisible().catch(() => false))) {
-    const b = await panel.boundingBox();
-    if (b) {
-      await page.mouse.move(b.x + b.width / 2, b.y + 120, { steps: 15 });
-      for (let i = 0; i < 6; i++) {
-        await page.mouse.wheel(0, 70);
-        await pause(page, 120);
+  // The water's page opens on its map; walk through its tabs, scrolling the rules a little so they read as live.
+  for (const tab of TABS) {
+    // The app's side rail has tabs of the same names; the water page's come after it.
+    const target = page.getByRole('tab', { name: tab }).last();
+    if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+    await point(page, target, touch).catch(() => {});
+    // Let the tab's data arrive before lingering on it.
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await pause(page, 1500);
+    if (/rules/i.test(String(tab))) {
+      const b = await target.boundingBox();
+      if (b) {
+        await page.mouse.move(b.x + 40, b.y + 300);
+        for (let i = 0; i < 5; i++) {
+          await page.mouse.wheel(0, 80);
+          await pause(page, 150);
+        }
+        await pause(page, 800);
+        await page.mouse.wheel(0, -400);
       }
     }
+    await pause(page, 1200);
   }
   await pause(page, 2500);
   return begin;
 }
 
 /** Longest recording kept, in seconds, so the files stay small; a longer visit loses its start. */
-const MAX_SECONDS = 26;
+const MAX_SECONDS = 32;
 
 function encode(video, start, { name, outWidth }) {
   const out = path.join(OUT, `${name}-demo.webp`);
@@ -152,9 +231,15 @@ async function describe(page, name) {
         [e.tagName, e.getAttribute('type'), e.getAttribute('placeholder'), e.getAttribute('aria-label'), e.getAttribute('role')].join(' | '),
       ),
       text: document.body?.innerText.slice(0, 1500),
+      options: [...document.querySelectorAll('[role="option"], [role="listbox"] > *, [role="tab"], li')]
+        .slice(0, 40)
+        .map((e) => [e.tagName, e.getAttribute('role'), (e.textContent ?? '').trim().slice(0, 60)].join(' | ')),
     }))
     .catch((err) => ({ error: String(err) }));
   console.error(`--- ${name}: what the page shows ---\n${JSON.stringify(info, null, 2)}`);
+  // A small picture of the page in the log, for when the artifact can't be downloaded.
+  const shot = await page.screenshot({ type: 'jpeg', quality: 40, scale: 'css' }).catch(() => null);
+  if (shot) console.error(`--- ${name}: screenshot (base64 JPEG) ---\n${shot.toString('base64')}\n--- end screenshot ---`);
 }
 
 mkdirSync(OUT, { recursive: true });
