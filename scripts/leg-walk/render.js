@@ -6,6 +6,10 @@
 // parallel joints. A foot path (flat stance, arched swing) is solved with
 // two-link inverse kinematics for every frame, and the ground scrolls under
 // the stance foot so the leg reads as walking in place.
+//
+// The leg is a monopod held upright by a planarizer: a boom from the hip
+// housing back to a pivot on a central post. The boom pitches with the hip
+// and the floor (a circular track around the post) turns under the foot.
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -113,9 +117,9 @@ async function loadLeg() {
   const basis = basisMatrix(m.forward, m.up);
   const hip = v3(m.hipPivot).applyMatrix4(basis);
   const toPlane = new THREE.Matrix4().makeTranslation(-hip.x, -hip.y, -hip.z).multiply(basis);
-  const leg = { base: [], thigh: [], shin: [] };
+  const leg = { base: [], thigh: [], shin: [], boom: [], post: [] };
   for (const part of m.parts) {
-    if (!leg[part.link]) throw new Error(`Part ${part.file}: link must be base, thigh or shin`);
+    if (!leg[part.link]) throw new Error(`Part ${part.file}: link must be base, thigh, shin, boom or post`);
     for (const g of await loadPart(part)) leg[part.link].push(g.applyMatrix4(toPlane));
   }
   return {
@@ -123,11 +127,13 @@ async function loadLeg() {
     hip: new THREE.Vector3(),
     knee: v3(m.kneePivot).applyMatrix4(toPlane),
     footTip: v3(m.footTip).applyMatrix4(toPlane),
+    hub: m.hubPivot ? v3(m.hubPivot).applyMatrix4(toPlane) : null,
     placeholder: false,
   };
 }
 
 const leg = await loadLeg();
+const plan = cfg.planarizer ?? { enabled: false };
 const L1 = leg.knee.length();
 const L2 = leg.footTip.distanceTo(leg.knee);
 const L = L1 + L2;
@@ -179,6 +185,40 @@ addLink(leg.base, base, new THREE.Vector3());
 addLink(leg.thigh, thighJoint, new THREE.Vector3());
 addLink(leg.shin, kneeJoint, leg.knee);
 
+// ---------- Planarizer (boom to a central post, behind the leg) ----------
+
+/** Stand-in boom and post, in walk-plane units, for a hub at `hub` (behind the leg, -z). */
+function placeholderPlanarizer(hub, groundTop) {
+  const r = L * 0.02;
+  const boomEnd = new THREE.Vector3(hub.x, hub.y, -0.04 * L);
+  const boomLen = boomEnd.z - hub.z;
+  const boom = [
+    new THREE.CylinderGeometry(r, r, boomLen, 20).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z + boomLen / 2),
+    new THREE.CylinderGeometry(r * 2.2, r * 2.2, L * 0.09, 28).rotateZ(Math.PI / 2).translate(hub.x, hub.y, hub.z),
+    new THREE.BoxGeometry(L * 0.05, L * 0.05, L * 0.07).translate(hub.x, hub.y, boomEnd.z - L * 0.02),
+  ];
+  const postTop = hub.y + L * 0.06;
+  const post = [
+    new THREE.CylinderGeometry(r * 1.6, r * 1.6, postTop - groundTop, 28).translate(hub.x, (postTop + groundTop) / 2, hub.z),
+    new THREE.BoxGeometry(L * 0.06, L * 0.05, L * 0.06).translate(hub.x, hub.y + L * 0.035, hub.z),
+    new THREE.CylinderGeometry(L * 0.13, L * 0.15, L * 0.025, 48).translate(hub.x, groundTop + L * 0.0125, hub.z),
+  ];
+  return { boom, post };
+}
+
+let hub = null;
+const boomJoint = new THREE.Group();
+if (plan.enabled) {
+  const groundTop = -cfg.gait.height * L;
+  hub = leg.hub ?? new THREE.Vector3(0, (plan.hubHeight ?? 0.1) * L, -plan.radius * L);
+  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [] } : placeholderPlanarizer(hub, groundTop);
+  boomJoint.position.copy(hub);
+  scene.add(boomJoint);
+  addLink(parts.boom, boomJoint, hub);
+  addLink(parts.post, scene, new THREE.Vector3());
+}
+const boomLength = hub ? Math.hypot(hub.x, hub.z) : Infinity;
+
 scene.add(new THREE.HemisphereLight(0xffffff, 0x2a1f6e, 1.4));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 scene.add(sun);
@@ -210,6 +250,7 @@ function gaitAt(p) {
 function pose(p) {
   const { foot, bob } = gaitAt(p);
   base.position.y = bob;
+  if (hub) boomJoint.rotation.x = -Math.asin(THREE.MathUtils.clamp(bob / boomLength, -1, 1));
   const f = new THREE.Vector2(foot.x, foot.y - bob);
   const d = THREE.MathUtils.clamp(f.length(), Math.abs(L1 - L2) + 1e-6, L - 1e-6);
   const toFoot = Math.atan2(f.y, f.x);
@@ -329,8 +370,55 @@ function project(x, y, z) {
   return [((p.x + 1) / 2) * FW, ((1 - p.y) / 2) * FH];
 }
 
+/** The foot's circular track around the post, with ticks that turn under the stance foot. */
+function drawTrack(ctx, ox, p, color, alpha) {
+  const R = Math.hypot(hub.x, hub.z);
+  const cz = hub.z;
+  const at = (phi, r = R) => project(r * Math.sin(phi), groundY, cz + r * Math.cos(phi));
+  ctx.save();
+  ctx.translate(ox, 0);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  // Nearer parts of the ring are brighter; the far side fades into the back.
+  const fade = (phi) => alpha * (0.25 + 0.75 * (0.5 + 0.5 * Math.cos(phi)) ** 2);
+  const segs = 180;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * 2 * Math.PI;
+    const b = ((i + 1) / segs) * 2 * Math.PI;
+    ctx.globalAlpha = fade((a + b) / 2);
+    ctx.beginPath();
+    ctx.moveTo(...at(a));
+    ctx.lineTo(...at(b));
+    ctx.stroke();
+  }
+  const turn = cycleTravel / R; // track angle per cycle
+  const n = Math.max(1, Math.round((2 * Math.PI) / (turn / style.groundTicks)));
+  const step = (2 * Math.PI) / n;
+  const shift = ((p * turn) % step + step) % step;
+  for (let k = 0; k < n; k++) {
+    const phi = k * step - shift;
+    ctx.globalAlpha = fade(phi);
+    ctx.beginPath();
+    ctx.moveTo(...at(phi, R - 0.1 * L));
+    ctx.lineTo(...at(phi, R + 0.1 * L));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawGround(ctx, ox, p, color, alpha) {
   if (!style.ground) return;
+  // Keep each frame's ground inside its own cell of the strip.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ox, 0, FW, FH);
+  ctx.clip();
+  if (hub) drawTrack(ctx, ox, p, color, alpha);
+  else drawLine(ctx, ox, p, color, alpha);
+  ctx.restore();
+}
+
+function drawLine(ctx, ox, p, color, alpha) {
   ctx.save();
   ctx.translate(ox, 0);
   const span = 1.6 * L;

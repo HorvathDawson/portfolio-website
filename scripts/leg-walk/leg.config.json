@@ -9,12 +9,32 @@
   },
   "model": {
     "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files).",
-    "up": [0, 0, 1],
-    "forward": [1, 0, 0],
+    "up": [
+      0,
+      0,
+      1
+    ],
+    "forward": [
+      1,
+      0,
+      0
+    ],
     "parts": [],
-    "hipPivot": [0, 0, 0],
-    "kneePivot": [0, 0, 0],
-    "footTip": [0, 0, 0]
+    "hipPivot": [
+      0,
+      0,
+      0
+    ],
+    "kneePivot": [
+      0,
+      0,
+      0
+    ],
+    "footTip": [
+      0,
+      0,
+      0
+    ]
   },
   "gait": {
     "_doc": "Lengths are fractions of the full leg length (hip to knee + knee to foot).",
@@ -27,8 +47,8 @@
     "knee": "forward"
   },
   "camera": {
-    "yaw": 28,
-    "pitch": 8,
+    "yaw": -35,
+    "pitch": 14,
     "margin": 0.06
   },
   "style": {
@@ -37,6 +57,11 @@
     "creaseAngle": 25,
     "outline": "#ffffff",
     "ground": true,
-    "groundTicks": 2
+    "groundTicks": 1
+  },
+  "planarizer": {
+    "_doc": "Monopod held upright by a boom to a central post behind it. Without boom/post parts a stand-in is drawn. radius: post to hip, as a fraction of leg length (ignored when model.hubPivot is set).",
+    "enabled": true,
+    "radius": 1.1
   }
 }

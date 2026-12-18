@@ -26,8 +26,11 @@ A render takes about 2 minutes on a CPU-only machine.
   "parts": [
     { "link": "base",  "file": "scripts/leg-walk/model/leg.step", "match": "housing|motor|rail" },
     { "link": "thigh", "file": "scripts/leg-walk/model/leg.step", "match": "thigh|upper" },
-    { "link": "shin",  "file": "scripts/leg-walk/model/shin.stl" }
+    { "link": "shin",  "file": "scripts/leg-walk/model/shin.stl" },
+    { "link": "boom",  "file": "scripts/leg-walk/model/leg.step", "match": "boom" },
+    { "link": "post",  "file": "scripts/leg-walk/model/leg.step", "match": "post|base_stand" }
   ],
+  "hubPivot":  [0, 0, 0],   // a point on the planarizer's pitch hinge (boom to post)
   "hipPivot":  [0, 0, 0],   // a point on the hip joint axis
   "kneePivot": [0, 0, 0],   // a point on the knee joint axis
   "footTip":   [0, 0, 0]    // the point of the foot that touches the ground
@@ -37,6 +40,11 @@ A render takes about 2 minutes on a CPU-only machine.
 Points are in the model's own coordinates and units, with the parts in their assembled
 positions. The two joint axes must be parallel (`up` x `forward`).
 `match` is a case-insensitive regex on the STEP body names.
+
+The leg is a monopod on a planarizer: `boom` parts pitch about `hubPivot` as the hip
+bobs, `post` parts stay put, and the floor is drawn as the foot's circular track around
+the post. Leave out `boom`/`post` (and `hubPivot`) to keep the stand-in boom and post;
+set `planarizer.enabled` to false to drop it.
 
 3. Tune `gait` (stride, step height, crouch, knee direction) and `camera` (yaw, pitch)
    and render again.
