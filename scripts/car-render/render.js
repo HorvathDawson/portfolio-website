@@ -40,7 +40,7 @@ const lines = [];
 const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.75, metalness: 0.1 });
 const normalMat = new THREE.MeshNormalMaterial();
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 1.3 * SS });
+const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 0.8 * SS });
 lineMat.resolution.set(W, H);
 
 for (const g of cfg.groups) {
@@ -204,7 +204,7 @@ const edgeQuad = new THREE.Mesh(
     uniforms: {
       tNormal: { value: normalTarget.texture },
       tDepth: { value: depthTexture },
-      texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) },
+      texel: { value: new THREE.Vector2(1 / W, 1 / H) },
       near: { value: camera.near },
       far: { value: camera.far },
       edgeDepth: { value: 60 },
