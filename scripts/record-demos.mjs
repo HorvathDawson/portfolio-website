@@ -149,7 +149,9 @@ async function visit(page, touch, started) {
   await point(page, result, touch);
   await pause(page, 1500);
   // Selecting a row shows the water on the map; its arrow button opens the water's page.
-  const open = result.locator('button, [role="button"]').last();
+  // (The row is a "Show … on the map" button; the arrow is its sibling.)
+  const open = result.locator('xpath=..').locator('button, [role="button"]').last();
+  console.log(`  open button: ${(await open.evaluate((e) => e.outerHTML).catch(() => '')).slice(0, 300)}`);
   if (await open.isVisible().catch(() => false)) {
     await point(page, open, touch).catch(() => {});
   } else {
