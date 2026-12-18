@@ -3,7 +3,7 @@ import { LayeredArt } from '../components/visuals/LayeredArt';
 import { SpinningLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
-import { GarageCars } from '../components/visuals/GarageCars';
+import { GarageBuilding } from '../components/visuals/GarageBuilding';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
@@ -72,12 +72,7 @@ export const projects: Project[] = [
     buttonText: 'Enter the Garage',
     internal: true,
     linkVisual: true,
-    visual: <GarageCars />,
-    // The A40 drives in from the lower left, the AZ-1 from the lower right.
-    animation: (offset, part) => {
-      const side = part.dataset.scroll === 'az1' ? 1 : -1;
-      return `translate3d(${side * 200 * below(offset)}px, ${100 * below(offset)}px, 0)`;
-    },
+    visual: <GarageBuilding />,
   },
   {
     id: 'self-driving-car',
