@@ -6,7 +6,7 @@ import { Marked, type Token } from 'marked'
 import markedKatex from 'marked-katex-extension'
 import { HEADER_SIZES, HEADER_TILE, headerSrcSet, parallaxLayers } from './src/data/content'
 import {
-  GITHUB_URL, HOME_DESCRIPTION, LINKEDIN_URL, RESUME_GENERATOR_PATH, HOME_TITLE, OG_IMAGE, SHARE_DESCRIPTION, SHARE_TITLE, SITE_NAME, SITE_URL, absoluteUrl,
+  GITHUB_URL, HOME_DESCRIPTION, LINKEDIN_URL, PAPR_PATH, RESUME_GENERATOR_PATH, HOME_TITLE, OG_IMAGE, SHARE_DESCRIPTION, SHARE_TITLE, SITE_NAME, SITE_URL, absoluteUrl,
 } from './src/data/site'
 import { carAndSlug, parseFrontmatter, toPostMeta } from './src/blog/frontmatter'
 import { substitutePostBody } from './src/blog/a40Constants'
@@ -178,13 +178,13 @@ export function garageSearch(contentDir: string): Plugin {
   }
 }
 
-/** Emit sitemap.xml: the home page, the resume generator, the garage, and every car's log, roadmap and posts. */
+/** Emit sitemap.xml: the home page, the resume generator, the PAPR site, the garage, and every car's log, roadmap and posts. */
 export function sitemap(contentDir: string): Plugin {
   return {
     name: 'sitemap',
     apply: 'build',
     generateBundle() {
-      const urls: { path: string; lastmod?: string }[] = [{ path: '/' }, { path: RESUME_GENERATOR_PATH }, { path: '/garage' }]
+      const urls: { path: string; lastmod?: string }[] = [{ path: '/' }, { path: RESUME_GENERATOR_PATH }, { path: PAPR_PATH }, { path: '/garage' }]
       const carDirs = fs.readdirSync(contentDir).filter((d) => fs.existsSync(path.join(contentDir, d, 'car.json'))).sort()
       for (const car of carDirs) {
         const dir = path.join(contentDir, car)
