@@ -43,7 +43,7 @@ try {
   await page.waitForFunction(() => window.__result, null, { timeout: 600_000, polling: 500 }).catch((e) => {
     throw failure ?? e;
   });
-  const { outline, colored, info } = await page.evaluate(() => window.__result);
+  const { outline, colored, meta, info } = await page.evaluate(() => window.__result);
   const outDir = join(root, config.output.dir);
   await mkdir(outDir, { recursive: true });
   const decode = (url) => Buffer.from(url.split(',')[1], 'base64');
@@ -52,28 +52,43 @@ try {
     await writeFile(file, decode(url));
     console.log(`wrote ${relative(root, file)} (${(decode(url).length / 1024).toFixed(0)} KB)`);
   }
+  if (config.output.meta) {
+    await writeFile(join(root, config.output.meta), `${JSON.stringify(meta, null, 2)}\n`);
+    console.log(`wrote ${config.output.meta}`, meta);
+  }
   console.log(info.placeholder ? 'Rendered the PLACEHOLDER leg (no parts in the config yet).' : 'Rendered the leg model.', info);
 
   const framesDir = arg('frames-dir');
   if (framesDir) {
-    // Contact sheets on the site background, for checking the motion by eye.
+    // Contact sheets (every few frames) on the site background, for checking the motion by eye.
     await mkdir(framesDir, { recursive: true });
-    for (const kind of ['outline', 'colored']) {
-      const url = kind === 'outline' ? outline : colored;
-      const shot = await page.evaluate(async ({ url, fw, fh, n }) => {
+    for (const [kind, url] of [['outline', outline], ['colored', colored]]) {
+      const shot = await page.evaluate(async ({ url, m }) => {
         const img = new Image();
         img.src = url;
         await img.decode();
+        const every = Math.max(1, Math.ceil(m.frames / 48));
+        const picks = [];
+        for (let i = 0; i < m.frames; i += every) picks.push(i);
         const cols = 8;
+        const w = m.frameWidth / 2;
+        const h = m.frameHeight / 2;
         const c = document.createElement('canvas');
-        c.width = (fw / 2) * cols;
-        c.height = (fh / 2) * Math.ceil(n / cols);
+        c.width = w * cols;
+        c.height = h * Math.ceil(picks.length / cols);
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#361c7d';
+        ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, c.width, c.height);
-        for (let i = 0; i < n; i++) ctx.drawImage(img, i * fw, 0, fw, fh, (i % cols) * (fw / 2), Math.floor(i / cols) * (fh / 2), fw / 2, fh / 2);
+        picks.forEach((i, k) => {
+          const sx = (i % m.cols) * m.frameWidth;
+          const sy = Math.floor(i / m.cols) * m.frameHeight;
+          ctx.drawImage(img, sx, sy, m.frameWidth, m.frameHeight, (k % cols) * w, Math.floor(k / cols) * h, w, h);
+          ctx.fillStyle = '#888';
+          ctx.font = '11px monospace';
+          ctx.fillText(String(i), (k % cols) * w + 4, Math.floor(k / cols) * h + 12);
+        });
         return c.toDataURL('image/png');
-      }, { url, fw: config.output.frameWidth, fh: config.output.frameHeight, n: config.output.frames });
+      }, { url, m: meta });
       await writeFile(join(framesDir, `${kind}-contact.png`), decode(shot));
     }
     console.log(`contact sheets in ${framesDir}`);

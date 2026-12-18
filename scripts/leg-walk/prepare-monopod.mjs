@@ -1,11 +1,12 @@
 // Splits Dawson's planar-monopod STEP (Onshape export) into one STL per moving
 // link for render.js:  node scripts/leg-walk/prepare-monopod.mjs <path/to/planar-monopod-assembly.step>
-// Writes scripts/leg-walk/model/{base,thigh,shin,boom,post}.stl (git-ignored; ~1-2 minutes to tessellate).
+// Writes scripts/leg-walk/model/{base,thigh,shin,boom,post,floor}.stl (git-ignored; ~1-2 minutes to tessellate).
 //
 // The export carries no body names, so the split is by position (CAD mm, z up,
 // boom along +y, leg moving in the x-z plane):
 //   - the two top-level sub-assemblies are the central pivot (near y = 0) and the leg (y ~ 1.9 m);
-//   - pivot: anything reaching past y = 300 is the boom (with its end clamp), the rest is the post;
+//   - pivot: anything reaching past y = 300 is the boom (with its end clamp); parts no higher
+//     than 17 mm are the floor-fixed base (plate and lower yaw bearing); the rest is the post;
 //   - leg: the lower-leg solid hangs past the knee; parts centred above z = 425 are the
 //     static hip (housing, hip motor and belt); everything else rides on the thigh.
 // Parts under 8 mm across (screws, washers, pins) are dropped: they only add noise to the line art.
@@ -49,13 +50,13 @@ const groups = top.children.map((g) => ({ ids: all(g) }));
 for (const g of groups) g.minY = Math.min(...g.ids.map((i) => bounds(res.meshes[i]).mn[1]));
 const [pivot, leg] = groups.sort((a, b) => a.minY - b.minY);
 
-const links = { base: [], thigh: [], shin: [], boom: [], post: [] };
+const links = { base: [], thigh: [], shin: [], boom: [], post: [], floor: [] };
 const thighDir = [KNEE[0] - HIP[0], KNEE[1] - HIP[1]];
 const thighLen = Math.hypot(...thighDir);
 for (const i of pivot.ids) {
   const b = bounds(res.meshes[i]);
   if (b.diag < 8) continue;
-  links[b.mx[1] > 300 ? 'boom' : 'post'].push(i);
+  links[b.mx[1] > 300 ? 'boom' : b.mx[2] <= 17 ? 'floor' : 'post'].push(i);
 }
 for (const i of leg.ids) {
   const b = bounds(res.meshes[i]);

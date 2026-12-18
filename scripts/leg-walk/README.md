@@ -1,10 +1,16 @@
 # Walking leg (OpenSim2Real card)
 
-`node scripts/render-leg-walk.mjs` renders the leg walking in place and writes two
-24-frame sprite strips to `public/assets/projects/opensim2real/`:
+`node scripts/render-leg-walk.mjs` renders the monopod and writes two frame-grid
+sprite sheets to `public/assets/projects/opensim2real/`, plus their layout in
+`src/components/visuals/leg-walk.meta.json`:
 
 - `leg-walk-outline-spritesheet.webp`: white line art, shown at rest
-- `leg-walk-colored-spritesheet.webp`: shaded, cross-faded in on hover
+- `leg-walk-colored-spritesheet.webp`: deep purple fill with gradient lines (the site's
+  colour art style), cross-faded in on hover
+
+`motion` in the config picks the script from `motion.js`: `learning` (a training
+montage: it collapses, trips, does something weird, stumbles, then walks, with an
+episode counter) or `walk` (one clean cycle, looped).
 
 `WalkingLeg` in `src/components/visuals/SpinningLeg.tsx` plays them. With no model
 in the config the script renders a built-in **placeholder** leg.

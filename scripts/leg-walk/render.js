@@ -1,27 +1,28 @@
-// Renders the OpenSim2Real leg walking, as two sprite strips that match the
-// card's existing art: white line art (at rest) and a shaded colour version
-// (on hover). Runs in headless Chromium, driven by scripts/render-leg-walk.mjs.
+// Renders the OpenSim2Real monopod as two sprite sheets that match the card's
+// other art: white line art (at rest) and the colour version (on hover: deep
+// purple fill with pink-purple-blue gradient lines). Runs in headless Chromium,
+// driven by scripts/render-leg-walk.mjs.
 //
-// The leg is three rigid links (base, thigh, shin) that turn about two
-// parallel joints. A foot path (flat stance, arched swing) is solved with
-// two-link inverse kinematics for every frame, and the ground scrolls under
-// the stance foot so the leg reads as walking in place.
-//
-// The leg is a monopod held upright by a planarizer: a boom from the hip
-// housing back to a pivot on a central post. The boom pitches with the hip
-// and the floor (a circular track around the post) turns under the foot.
+// The leg is three rigid links (base, thigh, shin) turning about two parallel
+// joints; motion.js scripts the joint angles and hip height for every frame.
+// The leg is held upright by a planarizer: a boom from the hip housing back to
+// a hinge on a central post. The camera rides with the leg, so instead of the
+// leg circling the post, the floor turns under it: the foot's track and the
+// floor-fixed base plate of the post rotate, while the boom pitches as the hip
+// rises and falls.
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeMotion } from './motion.js';
 
 const params = new URLSearchParams(location.search);
 const cfg = await (await fetch(params.get('config') ?? './leg.config.json')).json();
 
 const SS = 2; // supersampling: render at 2x, draw into the sheet at 1x
-const { frames: N, frameWidth: FW, frameHeight: FH } = cfg.output;
+const { frameWidth: FW, frameHeight: FH } = cfg.output;
 const W = FW * SS;
 const H = FH * SS;
 
@@ -117,9 +118,9 @@ async function loadLeg() {
   const basis = basisMatrix(m.forward, m.up);
   const hip = v3(m.hipPivot).applyMatrix4(basis);
   const toPlane = new THREE.Matrix4().makeTranslation(-hip.x, -hip.y, -hip.z).multiply(basis);
-  const leg = { base: [], thigh: [], shin: [], boom: [], post: [] };
+  const leg = { base: [], thigh: [], shin: [], boom: [], post: [], floor: [] };
   for (const part of m.parts) {
-    if (!leg[part.link]) throw new Error(`Part ${part.file}: link must be base, thigh, shin, boom or post`);
+    if (!leg[part.link]) throw new Error(`Part ${part.file}: link must be base, thigh, shin, boom, post or floor`);
     for (const g of await loadPart(part)) leg[part.link].push(g.applyMatrix4(toPlane));
   }
   return {
@@ -152,10 +153,10 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const style = cfg.style;
-const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.5, metalness: 0.15 });
+const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.7, metalness: 0.1 });
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const normalMat = new THREE.MeshNormalMaterial();
-const creaseMat = new LineMaterial({ color: style.crease, linewidth: 1.2 * SS, transparent: true, opacity: 0.45 });
+const creaseMat = new LineMaterial({ color: style.crease ?? '#000000', linewidth: 1.2 * SS, transparent: true, opacity: 0.45 });
 const outlineMat = new LineMaterial({ color: style.outline, linewidth: 1.6 * SS });
 for (const m of [creaseMat, outlineMat]) m.resolution.set(W, H);
 
@@ -202,9 +203,9 @@ function placeholderPlanarizer(hub, groundTop) {
   const post = [
     new THREE.CylinderGeometry(r * 1.6, r * 1.6, postTop - groundTop, 28).translate(hub.x, (postTop + groundTop) / 2, hub.z),
     new THREE.BoxGeometry(L * 0.06, L * 0.05, L * 0.06).translate(hub.x, hub.y + L * 0.035, hub.z),
-    new THREE.CylinderGeometry(L * 0.13, L * 0.15, L * 0.025, 48).translate(hub.x, groundTop + L * 0.0125, hub.z),
   ];
-  return { boom, post };
+  const floor = [new THREE.BoxGeometry(L * 0.3, L * 0.025, L * 0.3).translate(hub.x, groundTop + L * 0.0125, hub.z)];
+  return { boom, post, floor };
 }
 
 // Floor height in the walk plane (the hip is at the origin in the model's own pose).
@@ -214,9 +215,10 @@ const groundY = leg.groundY ?? -cfg.gait.height * L;
 // the boom pitches about its hinge on the post; the post stays put.
 let hub = null;
 const boomJoint = new THREE.Group();
+const floorTurn = new THREE.Group();
 if (plan.enabled) {
   hub = leg.hub ?? new THREE.Vector3(0, (plan.hubHeight ?? 0.1) * L, -plan.radius * L);
-  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [] } : placeholderPlanarizer(hub, groundY);
+  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [], floor: leg.floor ?? [] } : placeholderPlanarizer(hub, groundY);
   boomJoint.position.copy(hub);
   scene.add(boomJoint);
   const onBoom = new THREE.Group();
@@ -225,6 +227,10 @@ if (plan.enabled) {
   onBoom.add(base);
   addLink(parts.boom, boomJoint, hub);
   addLink(parts.post, scene, new THREE.Vector3());
+  // Floor-fixed parts turn with the floor, about the post's vertical axis.
+  floorTurn.position.set(hub.x, 0, hub.z);
+  scene.add(floorTurn);
+  addLink(parts.floor, floorTurn, new THREE.Vector3(hub.x, 0, hub.z));
 } else {
   scene.add(base);
 }
@@ -245,48 +251,33 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 scene.add(sun);
 scene.add(sun.target);
 
-// ---------- Gait ----------
+// ---------- Motion ----------
 
 const gait = cfg.gait;
 const hipRestY = groundY + gait.height * L;
-const stride = gait.stride * L;
-const S = gait.stanceFraction;
-const cycleTravel = stride / S; // ground moved per cycle (the stance foot stays put on it)
+const motion = makeMotion({ L, L1, L2, groundY, hipRestY, fps: cfg.output.fps, gait });
+const frames = cfg.motion === 'learning' ? motion.learningLoop() : motion.walkLoop();
+const N = frames.length;
 
-/** Foot target (world, x relative to the hip) and hip height at phase p in [0, 1). */
-function gaitAt(p) {
-  let x;
-  let y = groundY;
-  if (p < S) {
-    x = stride / 2 - stride * (p / S);
+// The loop must close: snap the floor's total turn to a quarter turn (the base
+// plate is square) and space the track ticks evenly within it.
+const trackR = hub ? Math.hypot(hub.x, hub.z) : 1;
+const rawTurn = frames[N - 1].travel / trackR;
+const totalTurn = Math.max(1, Math.round(rawTurn / (Math.PI / 2))) * (Math.PI / 2);
+const turnScale = rawTurn > 0 ? totalTurn / rawTurn : 0;
+const floorTurnAt = (i) => (frames[i].travel / trackR) * turnScale;
+const tickStep = totalTurn / Math.max(1, Math.round(totalTurn / ((gait.stride * L) / gait.stanceFraction / style.groundTicks / trackR)));
+
+function pose(i) {
+  const f = frames[i];
+  if (hub) {
+    boomJoint.rotation.x = boomPitchFor(f.hipY);
+    floorTurn.rotation.y = -floorTurnAt(i);
   } else {
-    const q = (p - S) / (1 - S);
-    x = -stride / 2 + stride * (0.5 - 0.5 * Math.cos(Math.PI * q));
-    y += gait.stepHeight * L * Math.sin(Math.PI * q) ** 1.5;
+    base.position.y = f.hipY;
   }
-  const bob = gait.bob * L * Math.cos(2 * Math.PI * (p - S / 2));
-  return { foot: new THREE.Vector2(x + gait.footOffset * L, y), hipY: hipRestY + bob };
-}
-
-function pose(p) {
-  const { foot, hipY } = gaitAt(p);
-  if (hub) boomJoint.rotation.x = boomPitchFor(hipY);
-  else base.position.y = hipY;
-  thighJoint.rotation.z = 0;
-  kneeJoint.rotation.z = 0;
-  scene.updateMatrixWorld(true);
-  // Solve the leg in the hip housing's own frame (it tilts slightly with the boom).
-  const hipWorld = base.getWorldPosition(new THREE.Vector3());
-  const local = base.worldToLocal(new THREE.Vector3(hipWorld.x + foot.x, foot.y, hipWorld.z));
-  const f = new THREE.Vector2(local.x, local.y);
-  const d = THREE.MathUtils.clamp(f.length(), Math.abs(L1 - L2) + 1e-6, L - 1e-6);
-  const toFoot = Math.atan2(f.y, f.x);
-  const atHip = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const t1 = toFoot + (gait.knee === 'backward' ? -atHip : atHip);
-  const k = new THREE.Vector2(L1 * Math.cos(t1), L1 * Math.sin(t1));
-  const t2 = Math.atan2(f.y - k.y, f.x - k.x);
-  thighJoint.rotation.z = t1 - thigh0;
-  kneeJoint.rotation.z = t2 - shin0 - (t1 - thigh0);
+  thighJoint.rotation.z = f.t1 - thigh0;
+  kneeJoint.rotation.z = f.t2 - shin0 - (f.t1 - thigh0);
   scene.updateMatrixWorld(true);
 }
 
@@ -304,11 +295,13 @@ sun.position.copy(camera.position).add(new THREE.Vector3(-3 * L, 6 * L, 0));
 
 const box = new THREE.Box2(new THREE.Vector2(Infinity, Infinity), new THREE.Vector2(-Infinity, -Infinity));
 const tmp = new THREE.Vector3();
-for (let i = 0; i < N; i++) {
-  pose(i / N);
-  for (const mesh of cam.fit === 'leg' ? meshes.slice(0, legMeshCount) : meshes) {
+const fitMeshes = cam.fit === 'leg' ? meshes.slice(0, legMeshCount) : meshes;
+const fitStep = Math.max(1, Math.ceil(fitMeshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0) / 40000));
+for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 60))) {
+  pose(i);
+  for (const mesh of fitMeshes) {
     const pos = mesh.geometry.attributes.position;
-    const stepN = Math.max(1, Math.floor(pos.count / 20000));
+    const stepN = fitStep;
     for (let j = 0; j < pos.count; j += stepN) {
       tmp.fromBufferAttribute(pos, j).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
       box.expandByPoint(new THREE.Vector2(tmp.x, tmp.y));
@@ -383,8 +376,8 @@ function renderOutline() {
   scene.overrideMaterial = null;
 }
 
-function renderColour() {
-  setLines(creaseMat, true);
+function renderBody() {
+  setLines(creaseMat, false);
   renderer.setRenderTarget(null);
   renderer.clear();
   renderer.render(scene, camera);
@@ -398,17 +391,27 @@ function project(x, y, z) {
 }
 
 /** The foot's circular track around the post, with ticks that turn under the stance foot. */
-function drawTrack(ctx, ox, p, color, alpha) {
-  const R = Math.hypot(hub.x, hub.z);
+function drawTrack(ctx, i, color, alpha) {
+  const R = trackR;
   const cz = hub.z;
   const at = (phi, r = R) => project(r * Math.sin(phi), groundY, cz + r * Math.cos(phi));
   ctx.save();
-  ctx.translate(ox, 0);
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;
-  // Only the near half of the ring is drawn, fading out towards the sides.
-  const fade = (phi) => alpha * Math.max(0, Math.cos(phi)) ** 0.5;
+  // A faint floor disc under the post, so its base reads as standing on the floor.
   const segs = 180;
+  ctx.beginPath();
+  for (let i = 0; i <= segs; i++) ctx.lineTo(...at((i / segs) * 2 * Math.PI, R + 0.12 * L));
+  const edgeFade = ctx.createLinearGradient(0, 0, FW, 0);
+  edgeFade.addColorStop(0, 'rgba(255,255,255,0)');
+  edgeFade.addColorStop(0.12, color);
+  edgeFade.addColorStop(0.88, color);
+  edgeFade.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = edgeFade;
+  ctx.globalAlpha = alpha * 0.07;
+  ctx.fill();
+  // The near side of the ring is bright, the far side (behind the post) faint.
+  const fade = (phi) => alpha * (0.12 + 0.88 * Math.max(0, Math.cos(phi)) ** 0.5);
   for (let i = 0; i < segs; i++) {
     const a = (i / segs) * 2 * Math.PI;
     const b = ((i + 1) / segs) * 2 * Math.PI;
@@ -418,10 +421,9 @@ function drawTrack(ctx, ox, p, color, alpha) {
     ctx.lineTo(...at(b));
     ctx.stroke();
   }
-  const turn = cycleTravel / R; // track angle per cycle
-  const n = Math.max(1, Math.round((2 * Math.PI) / (turn / style.groundTicks)));
+  const n = Math.round((2 * Math.PI) / tickStep);
   const step = (2 * Math.PI) / n;
-  const shift = ((p * turn) % step + step) % step;
+  const shift = ((floorTurnAt(i) % step) + step) % step;
   for (let k = 0; k < n; k++) {
     const phi = k * step - shift;
     ctx.globalAlpha = fade(phi);
@@ -433,21 +435,15 @@ function drawTrack(ctx, ox, p, color, alpha) {
   ctx.restore();
 }
 
-function drawGround(ctx, ox, p, color, alpha) {
+/** Draws frame i's ground into a frame-sized canvas. */
+function drawGround(ctx, i, color, alpha) {
   if (!style.ground) return;
-  // Keep each frame's ground inside its own cell of the strip.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(ox, 0, FW, FH);
-  ctx.clip();
-  if (hub) drawTrack(ctx, ox, p, color, alpha);
-  else drawLine(ctx, ox, p, color, alpha);
-  ctx.restore();
+  if (hub) drawTrack(ctx, i, color, alpha);
+  else drawLine(ctx, i, color, alpha);
 }
 
-function drawLine(ctx, ox, p, color, alpha) {
+function drawLine(ctx, i, color, alpha) {
   ctx.save();
-  ctx.translate(ox, 0);
   const span = 1.6 * L;
   const [x0, y0] = project(-span, groundY, 0);
   const [x1, y1] = project(span, groundY, 0);
@@ -463,8 +459,8 @@ function drawLine(ctx, ox, p, color, alpha) {
   ctx.moveTo(x0, y0);
   ctx.lineTo(x1, y1);
   // Ticks scroll backwards at the stance-foot speed and wrap seamlessly each cycle.
-  const spacing = cycleTravel / style.groundTicks;
-  const shift = (p * cycleTravel) % spacing;
+  const spacing = tickStep * trackR;
+  const shift = (floorTurnAt(i) * trackR) % spacing;
   const depth = 0.12 * L;
   for (let x = -span + spacing - shift; x < span; x += spacing) {
     const [ax, ay] = project(x, groundY, -depth);
@@ -476,32 +472,68 @@ function drawLine(ctx, ox, p, color, alpha) {
   ctx.restore();
 }
 
-// ---------- Frames -> sprite strips ----------
+// ---------- Frames -> sprite sheets ----------
 
-function makeSheet() {
+// Frames run left to right, then top to bottom, in a grid at most 8192 px wide.
+const cols = Math.min(N, Math.floor(8192 / FW));
+const rows = Math.ceil(N / cols);
+function makeCanvas(w, h) {
   const c = document.createElement('canvas');
-  c.width = FW * N;
-  c.height = FH;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   return { c, ctx };
 }
-const outlineSheet = makeSheet();
-const colourSheet = makeSheet();
+const outlineSheet = makeCanvas(FW * cols, FH * rows);
+const colourSheet = makeCanvas(FW * cols, FH * rows);
+const lines = makeCanvas(FW, FH); // one frame's line art, before it is tinted
+
+const gradient = (ctx) => {
+  const g = ctx.createLinearGradient(0, 0, FW, 0);
+  style.gradient.forEach((c, k) => g.addColorStop(k / (style.gradient.length - 1), c));
+  return g;
+};
+
+function drawLabel(ctx, text, color, alpha) {
+  if (!text || !style.labels) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.font = `${Math.round(FH * 0.032)}px "Space Mono", ui-monospace, monospace`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, FW - FW * 0.03, FH * 0.035);
+  ctx.restore();
+}
 
 for (let i = 0; i < N; i++) {
-  const p = i / N;
-  pose(p);
+  pose(i);
+  const ox = (i % cols) * FW;
+  const oy = Math.floor(i / cols) * FH;
+
+  // Line art (white): ground, then the model's edges.
   renderOutline();
-  drawGround(outlineSheet.ctx, i * FW, p, style.outline, 0.7);
-  outlineSheet.ctx.drawImage(renderer.domElement, i * FW, 0, FW, FH);
-  renderColour();
-  drawGround(colourSheet.ctx, i * FW, p, style.body, 0.7);
-  colourSheet.ctx.drawImage(renderer.domElement, i * FW, 0, FW, FH);
+  const l = lines.ctx;
+  l.globalCompositeOperation = 'source-over';
+  l.clearRect(0, 0, FW, FH);
+  drawGround(l, i, '#ffffff', 0.7);
+  l.drawImage(renderer.domElement, 0, 0, FW, FH);
+  drawLabel(l, frames[i].label, '#ffffff', 0.6);
+  outlineSheet.ctx.drawImage(lines.c, ox, oy);
+
+  // Colour: deep purple body under the same lines, tinted with the site gradient.
+  renderBody();
+  colourSheet.ctx.drawImage(renderer.domElement, ox, oy, FW, FH);
+  l.globalCompositeOperation = 'source-in';
+  l.fillStyle = gradient(l);
+  l.fillRect(0, 0, FW, FH);
+  colourSheet.ctx.drawImage(lines.c, ox, oy);
 }
 
 window.__result = {
-  outline: outlineSheet.c.toDataURL('image/webp', 0.9),
-  colored: colourSheet.c.toDataURL('image/webp', 0.9),
-  info: { placeholder: leg.placeholder, frames: N, legLength: L, thigh: L1, shin: L2 },
+  outline: outlineSheet.c.toDataURL('image/webp', cfg.output.quality ?? 0.85),
+  colored: colourSheet.c.toDataURL('image/webp', cfg.output.quality ?? 0.85),
+  meta: { frames: N, cols, rows, fps: cfg.output.fps, frameWidth: FW, frameHeight: FH },
+  info: { placeholder: leg.placeholder, frames: N, legLength: L, thigh: L1, shin: L2, floorTurnDeg: (totalTurn * 180) / Math.PI },
 };

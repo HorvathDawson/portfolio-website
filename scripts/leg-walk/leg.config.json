@@ -1,11 +1,13 @@
 {
-  "_doc": "Walk-cycle render settings for the OpenSim2Real leg. See scripts/leg-walk/README.md.",
+  "_doc": "Render settings for the OpenSim2Real monopod card. motion: 'learning' (training montage) or 'walk' (one clean cycle, looped). See scripts/leg-walk/README.md.",
   "output": {
     "dir": "public/assets/projects/opensim2real",
     "name": "leg-walk",
-    "frames": 24,
-    "frameWidth": 640,
-    "frameHeight": 500
+    "frameWidth": 480,
+    "frameHeight": 375,
+    "fps": 12,
+    "quality": 0.82,
+    "meta": "src/components/visuals/leg-walk.meta.json"
   },
   "model": {
     "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files). Real model: STLs made from Dawson's planar-monopod STEP by prepare-monopod.mjs (CAD mm, z up, boom along +y).",
@@ -39,6 +41,10 @@
       {
         "link": "post",
         "file": "scripts/leg-walk/model/post.stl"
+      },
+      {
+        "link": "floor",
+        "file": "scripts/leg-walk/model/floor.stl"
       }
     ],
     "hipPivot": [
@@ -75,26 +81,33 @@
     "stepHeight": 0.12,
     "stanceFraction": 0.6,
     "bob": 0.015,
-    "knee": "forward"
+    "knee": "forward",
+    "cycleSeconds": 0.9
   },
   "camera": {
     "_doc": "fit: 'all' keeps the post in frame, 'leg' frames just the leg (the boom runs off the edge).",
     "yaw": -12,
-    "pitch": 8,
+    "pitch": 2.5,
     "margin": 0.07,
     "fit": "all"
   },
   "style": {
-    "body": "#86b6ef",
-    "crease": "#1d2f6b",
+    "body": "#361c7d",
     "creaseAngle": 25,
     "outline": "#ffffff",
     "ground": true,
-    "groundTicks": 1
+    "groundTicks": 1,
+    "gradient": [
+      "#f65e79",
+      "#8a3ab9",
+      "#4978f4"
+    ],
+    "labels": true
   },
   "planarizer": {
     "_doc": "Monopod held upright by a boom to a central post behind it. Without boom/post parts a stand-in is drawn. radius: post to hip, as a fraction of leg length (ignored when model.hubPivot is set).",
     "enabled": true,
     "radius": 1.1
-  }
+  },
+  "motion": "learning"
 }
