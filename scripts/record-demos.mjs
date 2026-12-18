@@ -13,7 +13,8 @@
 //
 // DEMO_DEBUG=1 logs what the page shows once the water's page opens.
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
-// water's page to open after the search, default "Rules,Conditions,Rules"; it also has Facts and Map), DEMO_SEARCH (the
+// water's page the phone opens after the search, default "Rules,Conditions,Rules"; it also has
+// Facts and Map), DEMO_RAIL_TABS (side-rail tabs the desktop opens, default "Conditions,Rules"), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
 // "Name: value" header sent with every request. canifishthis.ca sits behind
 // Cloudflare's bot check, which stops browsers on GitHub's servers; a WAF rule
@@ -71,8 +72,9 @@ async function point(page, locator, touch) {
   await page.mouse.up();
 }
 
-/** Tabs of a water's page to open in turn once it is open. */
+/** Tabs of a water's page (phone) and of the side rail (desktop) to open in turn. */
 const TABS = (process.env.DEMO_TABS ?? 'Rules,Conditions,Rules').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+const RAIL_TABS = (process.env.DEMO_RAIL_TABS ?? 'Conditions,Rules').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
 
 /**
  * Get through the first-visit screens: on the phone layout a "Before you fish"
@@ -148,7 +150,25 @@ async function visit(page, touch, started) {
   await result.waitFor({ state: 'visible', timeout: 15_000 });
   await point(page, result, touch);
   await pause(page, 1500);
-  // Selecting a row shows the water on the map; its arrow button opens the water's page.
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  await pause(page, 2500);
+
+  if (!touch) {
+    // Desktop: the water's own page is mostly white space at this size, so stay
+    // on the map, with the lake drawn and the search list beside it, and switch
+    // the side rail's layers (Conditions colours the rivers by flow).
+    for (const tab of RAIL_TABS) {
+      const target = page.getByRole('tab', { name: tab }).first();
+      if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+      await point(page, target, touch).catch(() => {});
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+      await pause(page, 3500);
+    }
+    if (process.env.DEMO_DEBUG) await describe(page, 'desktop-end');
+    return begin;
+  }
+
+  // Phone: selecting a row shows the water on the map; its arrow button opens the water's page.
   // (The row is a "Show … on the map" button; the arrow is its sibling.)
   const open = result.locator('xpath=..').locator('button, [role="button"]').last();
   if (await open.isVisible().catch(() => false)) {
@@ -157,7 +177,7 @@ async function visit(page, touch, started) {
     await box.press('Enter').catch(() => {});
   }
   await pause(page, 3500);
-  if (process.env.DEMO_DEBUG) await describe(page, `${touch ? 'mobile' : 'desktop'}-opened`);
+  if (process.env.DEMO_DEBUG) await describe(page, 'mobile-opened');
 
   // The water's page opens on its map; walk through its tabs, scrolling the rules a little so they read as live.
   for (const tab of TABS) {
@@ -171,7 +191,7 @@ async function visit(page, touch, started) {
     if (/rules/i.test(String(tab))) {
       const b = await target.boundingBox();
       if (b) {
-        await page.mouse.move(b.x + 40, b.y + 300, touch ? undefined : { steps: 10 });
+        await page.mouse.move(b.x + 40, b.y + 300);
         for (let i = 0; i < 5; i++) {
           await page.mouse.wheel(0, 80);
           await pause(page, 150);
