@@ -11,7 +11,8 @@
 //   desktop-demo.webp, mobile-demo.webp          animated, looping
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
 //
-// Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_SEARCH (the
+// Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
+// water's page to open after the search, default "Conditions,Rules"), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
 // "Name: value" header sent with every request. canifishthis.ca sits behind
 // Cloudflare's bot check, which stops browsers on GitHub's servers; a WAF rule
@@ -69,6 +70,26 @@ async function point(page, locator, touch) {
   await page.mouse.up();
 }
 
+/** Tabs of a water's page to open in turn after its rules have shown. */
+const TABS = (process.env.DEMO_TABS ?? 'Conditions,Rules').split(',').map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+
+/** Close the first-visit tour, if it shows, by its Skip button (or Escape). */
+async function dismissTour(page, touch) {
+  const skip = page.getByRole('button', { name: /^\s*skip\s*$/i }).or(page.getByText(/^\s*skip\s*$/i)).first();
+  if (!(await skip.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false))) return;
+  await (touch ? skip.tap() : skip.click()).catch(() => page.keyboard.press('Escape'));
+  await skip.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+}
+
+/** The search's suggestion for SEARCH: an option of the combobox's list, or failing that any matching row. */
+function searchResult(page) {
+  const name = new RegExp(SEARCH, 'i');
+  return page
+    .getByRole('option', { name })
+    .or(page.locator('[role="listbox"] *, ul li, button, a').filter({ hasText: name }))
+    .first();
+}
+
 /** The scripted visit. Returns seconds from the start of the video where the recording should begin. */
 async function visit(page, touch, started) {
   await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });
@@ -84,8 +105,10 @@ async function visit(page, touch, started) {
   const loading = page.getByText(/loading waterbody data/i);
   await loading.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   await loading.waitFor({ state: 'hidden', timeout: 120_000 });
+  // First visits get a short guided tour ("Find a water · 1 of 5"); skip it.
+  await dismissTour(page, touch);
   const box = page
-    .locator('input[type="search"], input[placeholder*="search" i], [role="searchbox"], [role="combobox"], input[aria-label*="search" i]')
+    .locator('[role="combobox"], input[type="search"], input[placeholder*="search" i], [role="searchbox"], input[aria-label*="search" i]')
     .first();
   await box.waitFor({ state: 'visible', timeout: 30_000 });
   // Rest the cursor just below the search box, so getting there takes a moment,
@@ -100,7 +123,7 @@ async function visit(page, touch, started) {
   await point(page, box, touch);
   await box.pressSequentially(SEARCH, { delay: 90 });
   await pause(page, 900);
-  const result = page.locator('[role="option"], li, button, a').filter({ hasText: new RegExp(SEARCH, 'i') }).first();
+  const result = searchResult(page);
   await result.waitFor({ state: 'visible', timeout: 15_000 });
   await point(page, result, touch);
   // On a phone the first tap can just highlight the row; tap again, then try Enter.
@@ -111,8 +134,8 @@ async function visit(page, touch, started) {
   }
   await pause(page, 3500);
 
-  // Scroll the regulations a little so the panel reads as live.
-  const panel = page.getByText(/regulations/i).first();
+  // Scroll the water's rules a little so the panel reads as live.
+  const panel = page.getByText(/regulations|rules/i).first();
   if (!touch && (await panel.isVisible().catch(() => false))) {
     const b = await panel.boundingBox();
     if (b) {
@@ -122,6 +145,14 @@ async function visit(page, touch, started) {
         await pause(page, 120);
       }
     }
+  }
+  await pause(page, 1500);
+  // Show off the other tabs of the water's page (conditions, then back to the rules).
+  for (const tab of TABS) {
+    const target = page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab, exact: true })).first();
+    if (!(await target.isVisible({ timeout: 500 }).catch(() => false))) continue;
+    await point(page, target, touch).catch(() => {});
+    await pause(page, 2500);
   }
   await pause(page, 2500);
   return begin;
@@ -152,9 +183,15 @@ async function describe(page, name) {
         [e.tagName, e.getAttribute('type'), e.getAttribute('placeholder'), e.getAttribute('aria-label'), e.getAttribute('role')].join(' | '),
       ),
       text: document.body?.innerText.slice(0, 1500),
+      options: [...document.querySelectorAll('[role="option"], [role="listbox"] > *, [role="tab"], li')]
+        .slice(0, 40)
+        .map((e) => [e.tagName, e.getAttribute('role'), (e.textContent ?? '').trim().slice(0, 60)].join(' | ')),
     }))
     .catch((err) => ({ error: String(err) }));
   console.error(`--- ${name}: what the page shows ---\n${JSON.stringify(info, null, 2)}`);
+  // A small picture of the page in the log, for when the artifact can't be downloaded.
+  const shot = await page.screenshot({ type: 'jpeg', quality: 40, scale: 'css' }).catch(() => null);
+  if (shot) console.error(`--- ${name}: screenshot (base64 JPEG) ---\n${shot.toString('base64')}\n--- end screenshot ---`);
 }
 
 mkdirSync(OUT, { recursive: true });
