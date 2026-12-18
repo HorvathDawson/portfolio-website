@@ -12,7 +12,7 @@
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
 //
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
-// water's page to open after the search, default none; the rail has Rules, Conditions, Facts, Spots, More), DEMO_SEARCH (the
+// water's page to open after the search, default "Rules,Conditions,Rules"; it also has Facts and Map), DEMO_SEARCH (the
 // waterbody to look up, default "Harrison Lake"), and DEMO_HEADER, an optional
 // "Name: value" header sent with every request. canifishthis.ca sits behind
 // Cloudflare's bot check, which stops browsers on GitHub's servers; a WAF rule
@@ -70,8 +70,8 @@ async function point(page, locator, touch) {
   await page.mouse.up();
 }
 
-/** Tabs of a water's page to open in turn after its rules have shown. */
-const TABS = (process.env.DEMO_TABS ?? '').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
+/** Tabs of a water's page to open in turn once it is open. */
+const TABS = (process.env.DEMO_TABS ?? 'Rules,Conditions,Rules').split(',').filter((t) => t.trim()).map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
 
 /**
  * Get through the first-visit screens: on the phone layout a "Before you fish"
@@ -160,25 +160,26 @@ async function visit(page, touch, started) {
   await pause(page, 3500);
   if (process.env.DEMO_DEBUG) await describe(page, `${touch ? 'mobile' : 'desktop'}-opened`);
 
-  // Scroll the water's rules a little so the panel reads as live.
-  const panel = page.getByText(/regulations|rules/i).first();
-  if (!touch && (await panel.isVisible().catch(() => false))) {
-    const b = await panel.boundingBox();
-    if (b) {
-      await page.mouse.move(b.x + b.width / 2, b.y + 120, { steps: 15 });
-      for (let i = 0; i < 6; i++) {
-        await page.mouse.wheel(0, 70);
-        await pause(page, 120);
+  // The water's page opens on its map; walk through its tabs, scrolling the rules a little so they read as live.
+  for (const tab of TABS) {
+    // The app's side rail has tabs of the same names; the water page's come after it.
+    const target = page.getByRole('tab', { name: tab }).last();
+    if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+    await point(page, target, touch).catch(() => {});
+    await pause(page, 2000);
+    if (/rules/i.test(String(tab))) {
+      const b = await target.boundingBox();
+      if (b) {
+        await page.mouse.move(b.x + 40, b.y + 300, touch ? undefined : { steps: 10 });
+        for (let i = 0; i < 5; i++) {
+          await page.mouse.wheel(0, 80);
+          await pause(page, 150);
+        }
+        await pause(page, 800);
+        await page.mouse.wheel(0, -400);
       }
     }
-  }
-  await pause(page, 1500);
-  // Show off the other tabs of the water's page (conditions, then back to the rules).
-  for (const tab of TABS) {
-    const target = page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab, exact: true })).first();
-    if (!(await target.isVisible({ timeout: 500 }).catch(() => false))) continue;
-    await point(page, target, touch).catch(() => {});
-    await pause(page, 2500);
+    await pause(page, 1200);
   }
   await pause(page, 2500);
   return begin;
