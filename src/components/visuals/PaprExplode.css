@@ -68,6 +68,15 @@
   transition: opacity 0.35s ease 0.55s;
 }
 
+/* Stacked layouts show only the assembled PAPR, which sits right of centre
+   and leaves the exploded view's margins empty: enlarge it to fill the card
+   like the other cards' art (content bounds ≈ x 158–856, y 108–499 of 900×630). */
+@media screen and (max-width: 991px) {
+  .papr-explode-frame {
+    transform: translate(-7.6%, 2.2%) scale(1.2);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .project-card.is-hovered .papr-explode-sprite {
     animation: none;
