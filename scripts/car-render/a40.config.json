@@ -114,7 +114,7 @@
       "fov": 28,
       "distance": 10000,
       "targetY": 500,
-      "margin": 0.04
+      "margin": 0.09
     },
     "side": {
       "yaw": 0,
@@ -122,7 +122,7 @@
       "fov": 22,
       "distance": 12000,
       "targetY": 550,
-      "margin": 0.04
+      "margin": 0.09
     },
     "rear34": {
       "yaw": -40,
@@ -130,7 +130,7 @@
       "fov": 28,
       "distance": 10000,
       "targetY": 500,
-      "margin": 0.04
+      "margin": 0.09
     },
     "low34": {
       "yaw": 30,
@@ -138,7 +138,7 @@
       "fov": 34,
       "distance": 7500,
       "targetY": 450,
-      "margin": 0.04
+      "margin": 0.09
     }
   },
   "style": {
