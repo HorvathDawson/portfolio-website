@@ -74,10 +74,16 @@ async function point(page, locator, touch) {
 const TABS = (process.env.DEMO_TABS ?? 'Conditions,Rules').split(',').map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
 
 /**
- * Close the first-visit tour ("Find a water · 1 of 5"), if it shows, by its
+ * Accept the disclaimer and close the first-visit tour ("Find a water · 1 of 5"), if it shows, by its
  * Skip link. It opens a few seconds after the map, so give it time to appear.
  */
 async function dismissTour(page, touch, wait = 12_000) {
+  // The phone layout may first ask to accept a "Before you fish" disclaimer.
+  const accept = page.getByRole('button', { name: /^\s*i understand\s*$/i }).or(page.getByText(/^\s*i understand\s*$/i)).first();
+  if (await accept.waitFor({ state: 'visible', timeout: Math.min(wait, 4000) }).then(() => true, () => false)) {
+    await (touch ? accept.tap() : accept.click()).catch(() => {});
+    await accept.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+  }
   const skip = page.getByRole('button', { name: /^\s*skip\s*$/i }).or(page.getByText(/^\s*skip\s*$/i)).first();
   if (!(await skip.waitFor({ state: 'visible', timeout: wait }).then(() => true, () => false))) return;
   await (touch ? skip.tap() : skip.click()).catch(() => {});
