@@ -73,12 +73,19 @@ async function point(page, locator, touch) {
 /** Tabs of a water's page to open in turn after its rules have shown. */
 const TABS = (process.env.DEMO_TABS ?? 'Conditions,Rules').split(',').map((t) => new RegExp(`^\\s*${t.trim()}\\s*$`, 'i'));
 
-/** Close the first-visit tour, if it shows, by its Skip button (or Escape). */
-async function dismissTour(page, touch) {
+/**
+ * Close the first-visit tour ("Find a water · 1 of 5"), if it shows, by its
+ * Skip link. It opens a few seconds after the map, so give it time to appear.
+ */
+async function dismissTour(page, touch, wait = 12_000) {
   const skip = page.getByRole('button', { name: /^\s*skip\s*$/i }).or(page.getByText(/^\s*skip\s*$/i)).first();
-  if (!(await skip.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false))) return;
-  await (touch ? skip.tap() : skip.click()).catch(() => page.keyboard.press('Escape'));
-  await skip.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  if (!(await skip.waitFor({ state: 'visible', timeout: wait }).then(() => true, () => false))) return;
+  await (touch ? skip.tap() : skip.click()).catch(() => {});
+  if (!(await skip.waitFor({ state: 'hidden', timeout: 3000 }).then(() => true, () => false))) {
+    await skip.click({ force: true }).catch(() => {});
+    await page.keyboard.press('Escape').catch(() => {});
+    await skip.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+  }
 }
 
 /** The search's suggestion for SEARCH: an option of the combobox's list, or failing that any matching row. */
@@ -120,8 +127,14 @@ async function visit(page, touch, started) {
   const begin = (Date.now() - started) / 1000 - 1.2;
 
   // Look the waterbody up and open it.
+  await dismissTour(page, touch, 500); // in case it came back
   await point(page, box, touch);
   await box.pressSequentially(SEARCH, { delay: 90 });
+  // If the typing went elsewhere (a late overlay took focus), put the name in directly.
+  if (!(await box.inputValue().catch(() => '')).toLowerCase().includes(SEARCH.toLowerCase())) {
+    await dismissTour(page, touch, 500);
+    await box.fill(SEARCH);
+  }
   await pause(page, 900);
   const result = searchResult(page);
   await result.waitFor({ state: 'visible', timeout: 15_000 });
