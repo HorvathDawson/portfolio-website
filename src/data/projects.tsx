@@ -3,7 +3,6 @@ import { LayeredArt } from '../components/visuals/LayeredArt';
 import { SpinningLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
-import { GarageBuilding } from '../components/visuals/GarageBuilding';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
@@ -72,35 +71,25 @@ export const projects: Project[] = [
     buttonText: 'Enter the Garage',
     internal: true,
     linkVisual: true,
-    visual: <GarageBuilding />,
-  },
-  // Garage card options for Dawson to compare (?drafts on the preview). Remove once one is picked.
-  {
-    id: 'garage-option-b1',
-    category: 'Option B1: A40 render, three-quarter',
-    title: 'The Garage',
-    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
-    link: '/garage',
-    buttonText: 'Enter the Garage',
-    internal: true,
-    linkVisual: true,
+    // The A40 from Dawson's CAD, rendered offline to line art and colour.
     visual: (
       <LayeredArt
         width={617}
         height={335}
         data-scroll
         layers={[
-          { layer: 'foreground', src: '/assets/projects/a40-render/threequarter-colored.webp' },
-          { layer: 'background', src: '/assets/projects/a40-render/threequarter-outline.webp' },
+          { layer: 'foreground', src: '/assets/projects/a40-render/threequarter-colored.webp', alt: 'Austin A40 Devon' },
+          { layer: 'background', src: '/assets/projects/a40-render/threequarter-outline.webp', alt: '' },
         ]}
       />
     ),
+    // Car drives in from the lower left.
     animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
-    draft: true,
   },
+  // Alternative Garage card art (side view of the render), shown with ?drafts. Remove once settled.
   {
     id: 'garage-option-b2',
-    category: 'Option B2: A40 render, side',
+    category: 'Alternative: side view',
     title: 'The Garage',
     description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
     link: '/garage',
@@ -119,22 +108,6 @@ export const projects: Project[] = [
       />
     ),
     animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
-    draft: true,
-  },
-  {
-    id: 'garage-option-c',
-    category: 'Option C: render in the garage',
-    title: 'The Garage',
-    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
-    link: '/garage',
-    buttonText: 'Enter the Garage',
-    internal: true,
-    linkVisual: true,
-    visual: (
-      <GarageBuilding
-        cars={{ a40: { outline: '/assets/projects/a40-render/side-outline.webp', colored: '/assets/projects/a40-render/side-colored.webp', art: [640, 239], carWidth: 290 } }}
-      />
-    ),
     draft: true,
   },
   {
