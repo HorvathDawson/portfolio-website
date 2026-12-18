@@ -1,0 +1,373 @@
+// Renders the Austin A40 from its CAD (meshes packed by scripts/car-render/pack-a40.py)
+// in the site's two art styles: white line art, and #361c7d fill with
+// pink-purple-blue gradient lines. Driven by scripts/render-car.mjs in headless Chromium.
+//
+// ?mode=still      one frame from the configured camera
+// ?mode=turntable  the car turns once on the spot
+// ?mode=xray       the body fades to a ghost, showing frame, suspension and engine
+// ?mode=exploded   body lifts off, wheels and suspension slide out, then settle back
+// ?mode=drive      side view on a scrolling road, with a little body bob
+import * as THREE from 'three';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+const params = new URLSearchParams(location.search);
+const cfg = await (await fetch(params.get('config'))).json();
+const mode = params.get('mode') ?? 'still';
+const shot = cfg.shots[params.get('shot') ?? 'side'];
+const FW = Number(params.get('w') ?? cfg.frameWidth);
+const FH = Number(params.get('h') ?? cfg.frameHeight);
+const N = mode === 'still' ? 1 : Number(params.get('frames') ?? 36);
+const SS = 2;
+const W = FW * SS;
+const H = FH * SS;
+const style = cfg.style;
+
+// ---------- Model: CAD mm, z up, nose toward -y  ->  three: x forward, y up ----------
+
+const basis = new THREE.Matrix4().set(0, -1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0, 0, 0, 1);
+const groundZ = cfg.groundZ;
+const midY = cfg.midY;
+const toWorld = new THREE.Matrix4().multiplyMatrices(basis, new THREE.Matrix4().makeTranslation(0, -midY, -groundZ));
+
+const wheelCentres = cfg.wheels.map((c) => new THREE.Vector3(...c).applyMatrix4(toWorld));
+const scene = new THREE.Scene();
+const groups = {};
+const lines = [];
+const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.75, metalness: 0.1 });
+const normalMat = new THREE.MeshNormalMaterial();
+const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 1.3 * SS });
+lineMat.resolution.set(W, H);
+
+for (const g of cfg.groups) {
+  const geom = new STLLoader().parse(await (await fetch(`/${cfg.dir}/${g.name}.stl`)).arrayBuffer());
+  // The CAD's wheels are not all mated at ride height: move a stray wheel (tyre, rim, hub) into line.
+  for (const fix of cfg.wheelFixes ?? []) {
+    const pos = geom.attributes.position;
+    for (let j = 0; j < pos.count; j++) {
+      const [x, y, z] = [pos.getX(j), pos.getY(j), pos.getZ(j)];
+      if (Math.abs(x - fix.centre[0]) < fix.halfWidth && Math.hypot(y - fix.centre[1], z - fix.centre[2]) < fix.radius) pos.setZ(j, z + fix.dz);
+    }
+  }
+  geom.applyMatrix4(toWorld);
+  for (const [k, part] of (g.split ? splitByWheel(geom) : [geom]).entries()) {
+    addGroup(g.split ? `${g.name}${k}` : g.name, part, g);
+  }
+}
+function splitByWheel(geom) {
+  // One piece per wheel: each triangle goes to the nearest wheel centre.
+  const pos = geom.attributes.position.array;
+  const buckets = wheelCentres.map(() => []);
+  const c = new THREE.Vector3();
+  for (let t = 0; t < pos.length; t += 9) {
+    c.set((pos[t] + pos[t + 3] + pos[t + 6]) / 3, (pos[t + 1] + pos[t + 4] + pos[t + 7]) / 3, (pos[t + 2] + pos[t + 5] + pos[t + 8]) / 3);
+    let best = 0;
+    wheelCentres.forEach((w, k) => (c.distanceTo(w) < c.distanceTo(wheelCentres[best]) ? (best = k) : 0));
+    for (let j = 0; j < 9; j++) buckets[best].push(pos[t + j]);
+  }
+  return buckets.map((b) => {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', new THREE.Float32BufferAttribute(b, 3));
+    return part;
+  });
+}
+function addGroup(name, geom, g) {
+  const pivot = new THREE.Group();
+  const holder = new THREE.Group();
+  geom.computeBoundingBox();
+  const centre = geom.boundingBox.getCenter(new THREE.Vector3());
+  pivot.position.copy(centre);
+  holder.position.copy(centre).negate();
+  pivot.add(holder);
+  scene.add(pivot);
+  const mesh = new THREE.Mesh(toCreasedNormals(geom, THREE.MathUtils.degToRad(30)), bodyMat);
+  holder.add(mesh);
+  if (g.creases) {
+    const edges = new THREE.EdgesGeometry(geom, g.creaseAngle ?? 35);
+    const l = new LineSegments2(new LineSegmentsGeometry().setPositions(edges.attributes.position.array), lineMat);
+    holder.add(l);
+    lines.push(l);
+  }
+  groups[name] = { pivot, mesh, centre, cfg: g };
+}
+scene.add(new THREE.HemisphereLight(0xffffff, 0x2a1f6e, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+scene.add(sun);
+
+// ---------- Motion per mode ----------
+
+const ease = (u) => u * u * (3 - 2 * u);
+function pose(i) {
+  const u = N > 1 ? i / N : 0;
+  for (const g of Object.values(groups)) {
+    g.pivot.position.copy(g.centre);
+    g.pivot.rotation.set(0, 0, 0);
+  }
+  scene.rotation.y = 0;
+  scene.position.y = 0;
+  if (mode === 'turntable') scene.rotation.y = -u * 2 * Math.PI;
+  if (mode === 'exploded') {
+    // out, hold, back, hold
+    const k = ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.8 - u) / 0.3)));
+    for (const g of Object.values(groups)) {
+      const e = g.cfg.explode;
+      if (!e) continue;
+      const side = Math.sign(g.centre.z) || 1;
+      g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+    }
+  }
+  if (mode === 'drive') scene.position.y = 6 * Math.sin(u * 2 * Math.PI * 3);
+  scene.updateMatrixWorld(true);
+  return u;
+}
+function bodyAlpha(i) {
+  if (mode !== 'xray') return 1;
+  const u = N > 1 ? i / N : 0;
+  // solid -> ghost -> hold -> solid
+  return 1 - ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.85 - u) / 0.3)));
+}
+
+// ---------- Camera (perspective, fitted over all frames) ----------
+
+const yaw = THREE.MathUtils.degToRad(shot.yaw);
+const pitch = THREE.MathUtils.degToRad(shot.pitch);
+const target = new THREE.Vector3(0, shot.targetY ?? 500, 0);
+const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+const camera = new THREE.PerspectiveCamera(shot.fov ?? 30, FW / FH, 100, 40000);
+camera.position.copy(dir).multiplyScalar(shot.distance ?? 9000).add(target);
+camera.lookAt(target);
+camera.updateMatrixWorld(true);
+camera.updateProjectionMatrix();
+sun.position.copy(camera.position).add(new THREE.Vector3(-3000, 6000, 0));
+{
+  const box = new THREE.Box2(new THREE.Vector2(Infinity, Infinity), new THREE.Vector2(-Infinity, -Infinity));
+  const v = new THREE.Vector3();
+  for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 24))) {
+    pose(i);
+    for (const g of Object.values(groups)) {
+      const pos = g.mesh.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 3000));
+      for (let j = 0; j < pos.count; j += step) {
+        v.fromBufferAttribute(pos, j).applyMatrix4(g.mesh.matrixWorld).project(camera);
+        box.expandByPoint(new THREE.Vector2(v.x, v.y));
+      }
+    }
+  }
+  const size = box.getSize(new THREE.Vector2());
+  const c = box.getCenter(new THREE.Vector2());
+  const full = { w: 10000, h: 10000 * (FH / FW) };
+  let w = size.x * (1 + 2 * (shot.margin ?? 0.06)) * (full.w / 2);
+  let h = size.y * (1 + 2 * (shot.margin ?? 0.06)) * (full.h / 2);
+  if (w / h > FW / FH) h = w * (FH / FW);
+  else w = h * (FW / FH);
+  camera.setViewOffset(full.w, full.h, ((c.x + 1) / 2) * full.w - w / 2, ((1 - c.y) / 2) * full.h - h / 2, w, h);
+}
+
+// ---------- Passes ----------
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.setClearColor(0x000000, 0);
+renderer.autoClear = false;
+document.body.appendChild(renderer.domElement);
+
+const depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
+const normalTarget = new THREE.WebGLRenderTarget(W, H, { depthTexture, type: THREE.HalfFloatType });
+const edgeQuad = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.ShaderMaterial({
+    uniforms: {
+      tNormal: { value: normalTarget.texture },
+      tDepth: { value: depthTexture },
+      texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) },
+      near: { value: camera.near },
+      far: { value: camera.far },
+      edgeDepth: { value: 60 },
+      normalEdge: { value: 0.5 },
+    },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D tNormal; uniform sampler2D tDepth; uniform vec2 texel; varying vec2 vUv;
+      uniform float near; uniform float far; uniform float edgeDepth; uniform float normalEdge;
+      float lin(float d) { return (near * far) / (far - d * (far - near)); }
+      void main() {
+        float d = texture2D(tDepth, vUv).r;
+        vec3 n = texture2D(tNormal, vUv).rgb;
+        float e = 0.0;
+        for (int i = 0; i < 4; i++) {
+          vec2 o = texel * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1));
+          float d2 = texture2D(tDepth, vUv + o).r;
+          vec3 n2 = texture2D(tNormal, vUv + o).rgb;
+          e = max(e, smoothstep(edgeDepth * 0.5, edgeDepth, abs(lin(d) - lin(d2))));
+          e = max(e, smoothstep(normalEdge, normalEdge + 0.25, length(n - n2)) * step(d, 0.999999));
+        }
+        gl_FragColor = vec4(vec3(e), e);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.NoBlending,
+  }),
+);
+const quadScene = new THREE.Scene();
+quadScene.add(edgeQuad);
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function show(names) {
+  for (const [n, g] of Object.entries(groups)) g.pivot.visible = !names || names.includes(n);
+}
+const allNames = Object.keys(groups);
+const chassisNames = allNames.filter((n) => n !== 'body');
+
+/** White line art of the visible groups, into a frame-sized canvas. */
+function lineArt(names) {
+  show(names);
+  for (const l of lines) l.visible = false;
+  scene.overrideMaterial = normalMat;
+  renderer.setRenderTarget(normalTarget);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.clear();
+  renderer.render(quadScene, quadCam);
+  renderer.clearDepth();
+  scene.overrideMaterial = depthOnlyMat;
+  for (const l of lines) l.visible = true;
+  renderer.render(scene, camera);
+  scene.overrideMaterial = null;
+  show(null);
+  const c = canvas(FW, FH);
+  c.ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  return c;
+}
+function fills(names) {
+  show(names);
+  for (const l of lines) l.visible = false;
+  renderer.setRenderTarget(null);
+  renderer.clear();
+  renderer.render(scene, camera);
+  for (const l of lines) l.visible = true;
+  show(null);
+  const c = canvas(FW, FH);
+  c.ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  return c;
+}
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  return { c, ctx };
+}
+
+// ---------- Ground ----------
+
+function project(x, y, z) {
+  const p = new THREE.Vector3(x, y, z).project(camera);
+  return [((p.x + 1) / 2) * FW, ((1 - p.y) / 2) * FH];
+}
+function drawGround(ctx, u) {
+  ctx.save();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.2;
+  // Contact line of the near-side tyres, a little longer than the car.
+  const len = 2000;
+  const zNear = Math.sign(Math.cos(yaw) || 1) * 640;
+  const a = project(-len, 0, zNear);
+  const b = project(len, 0, zNear);
+  const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.25, 'rgba(255,255,255,0.7)');
+  g.addColorStop(0.75, 'rgba(255,255,255,0.7)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.strokeStyle = g;
+  ctx.beginPath();
+  if (mode === 'turntable') {
+    // A faint turntable disc instead of a road line.
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    for (let k = 0; k <= 96; k++) {
+      const t = (k / 96) * 2 * Math.PI;
+      ctx[k ? 'lineTo' : 'moveTo'](...project(1950 * Math.cos(t), 0, 1950 * Math.sin(t)));
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  if (mode === 'drive') {
+    // Dashes scroll backwards; one full spacing per loop so it repeats cleanly.
+    const spacing = 900;
+    const shift = (u * spacing * 3) % spacing;
+    for (let x = -len + spacing - shift; x < len; x += spacing) {
+      ctx.moveTo(...project(x, 0, zNear + 300));
+      ctx.lineTo(...project(x - 350, 0, zNear + 300));
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- Frames ----------
+
+const cols = Math.min(N, Math.max(1, Math.floor(8192 / FW)));
+const rows = Math.ceil(N / cols);
+const outSheet = canvas(FW * cols, FH * rows);
+const colSheet = canvas(FW * cols, FH * rows);
+const gradient = (ctx) => {
+  const g = ctx.createLinearGradient(0, 0, FW, 0);
+  style.gradient.forEach((c, k) => g.addColorStop(k / (style.gradient.length - 1), c));
+  return g;
+};
+function tint(c) {
+  c.ctx.globalCompositeOperation = 'source-in';
+  c.ctx.fillStyle = gradient(c.ctx);
+  c.ctx.fillRect(0, 0, FW, FH);
+  c.ctx.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+for (let i = 0; i < N; i++) {
+  const u = pose(i);
+  const a = bodyAlpha(i);
+  const ox = (i % cols) * FW;
+  const oy = Math.floor(i / cols) * FH;
+  const ground = canvas(FW, FH);
+  drawGround(ground.ctx, u);
+
+  // Line art: solid car, cross-faded to (chassis + ghost body) for x-ray.
+  const solid = lineArt(allNames);
+  const lineLayer = canvas(FW, FH);
+  lineLayer.ctx.drawImage(ground.c, 0, 0);
+  lineLayer.ctx.globalAlpha = a;
+  lineLayer.ctx.drawImage(solid.c, 0, 0);
+  if (a < 1) {
+    lineLayer.ctx.globalAlpha = 1 - a;
+    lineLayer.ctx.drawImage(lineArt(chassisNames).c, 0, 0);
+    lineLayer.ctx.globalAlpha = (1 - a) * 0.35;
+    lineLayer.ctx.drawImage(lineArt(['body']).c, 0, 0);
+  }
+  lineLayer.ctx.globalAlpha = 1;
+  outSheet.ctx.drawImage(lineLayer.c, ox, oy);
+
+  // Colour: purple fills (body fades out for x-ray) under the same lines, gradient-tinted.
+  colSheet.ctx.globalAlpha = a;
+  colSheet.ctx.drawImage(fills(allNames).c, ox, oy);
+  if (a < 1) {
+    colSheet.ctx.globalAlpha = 1 - a;
+    colSheet.ctx.drawImage(fills(chassisNames).c, ox, oy);
+  }
+  colSheet.ctx.globalAlpha = 1;
+  colSheet.ctx.drawImage(tint(lineLayer).c, ox, oy);
+}
+
+window.__result = {
+  outline: outSheet.c.toDataURL('image/png'),
+  colored: colSheet.c.toDataURL('image/png'),
+  meta: { frames: N, cols, rows, frameWidth: FW, frameHeight: FH, mode },
+};

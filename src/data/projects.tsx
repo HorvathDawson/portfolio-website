@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { LayeredArt } from '../components/visuals/LayeredArt';
-import { SpinningLeg } from '../components/visuals/SpinningLeg';
+import { WalkingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
@@ -62,7 +62,7 @@ export const projects: Project[] = [
     description: 'Open Sim2Real is a open source project striving to develop a simple inexpensive platform for Sim2Real research.',
     link: 'https://opensim2real.github.io/os2r-superbuild/docs/index.html',
     buttonText: 'Explore More',
-    visual: <SpinningLeg />,
+    visual: <WalkingLeg />,
   },
   {
     id: 'a40austin',
