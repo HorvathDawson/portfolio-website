@@ -39,8 +39,11 @@ const groups = {};
 const lines = [];
 const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.75, metalness: 0.1 });
 const normalMat = new THREE.MeshNormalMaterial();
+// Scanned meshes write alpha 0 in the normal pass, so the edge shader can trace them with their own,
+// stricter thresholds (scan grain and overlapping shells otherwise turn into speckle).
+const scanNormalMat = new THREE.MeshNormalMaterial({ opacity: 0 });
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 1.3 * SS });
+const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 0.8 * SS });
 lineMat.resolution.set(W, H);
 
 for (const g of cfg.groups) {
@@ -53,10 +56,54 @@ for (const g of cfg.groups) {
       if (Math.abs(x - fix.centre[0]) < fix.halfWidth && Math.hypot(y - fix.centre[1], z - fix.centre[2]) < fix.radius) pos.setZ(j, z + fix.dz);
     }
   }
+  for (const cut of (cfg.cuts ?? []).filter((c) => c.group === g.name)) cutOut(geom, cut);
   geom.applyMatrix4(toWorld);
   for (const [k, part] of (g.split ? splitByWheel(geom) : [geom]).entries()) {
     addGroup(g.split ? `${g.name}${k}` : g.name, part, g);
   }
+}
+/**
+ * Removes triangles (in CAD mm) inside a slab: a panel such as glass the scan caught.
+ * The slab runs from p0 along dir in the y-z plane, with halfThick either side, and |x| < xMax.
+ */
+function cutOut(geom, cut) {
+  const pos = geom.attributes.position.array;
+  const len = Math.hypot(cut.dir[0], cut.dir[1]);
+  const [dy, dz] = [cut.dir[0] / len, cut.dir[1] / len];
+  const mid = (cut.along[0] + cut.along[1]) / 2;
+  const half = (cut.along[1] - cut.along[0]) / 2;
+  // Rounded corners when cut.round is set: a superellipse of that power over the x-along rectangle.
+  const inside = (x, y, z) => {
+    const along = (y - cut.p0[0]) * dy + (z - cut.p0[1]) * dz;
+    const across = -(y - cut.p0[0]) * dz + (z - cut.p0[1]) * dy;
+    if (Math.abs(across) > cut.halfThick) return false;
+    return cut.round
+      ? (Math.abs(x) / cut.xMax) ** cut.round + (Math.abs(along - mid) / half) ** cut.round < 1
+      : Math.abs(x) < cut.xMax && Math.abs(along - mid) < half;
+  };
+  const keep = [];
+  // Triangles on the cut's rim are split (4 ways, a few levels) so the rim follows the curve
+  // instead of the scan's triangle edges.
+  const visit = (a, b, c, depth) => {
+    const ins = [a, b, c].map((p) => inside(...p));
+    const centre = inside((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3);
+    if (ins.every((v) => v === centre) || depth === 0) {
+      if (!centre) keep.push(...a, ...b, ...c);
+      return;
+    }
+    const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const [ab, bc, ca] = [m(a, b), m(b, c), m(c, a)];
+    visit(a, ab, ca, depth - 1);
+    visit(ab, b, bc, depth - 1);
+    visit(ca, bc, c, depth - 1);
+    visit(ab, bc, ca, depth - 1);
+  };
+  for (let t = 0; t < pos.length; t += 9) {
+    visit([pos[t], pos[t + 1], pos[t + 2]], [pos[t + 3], pos[t + 4], pos[t + 5]], [pos[t + 6], pos[t + 7], pos[t + 8]], cut.subdivide ?? 4);
+  }
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+  geom.deleteAttribute('normal');
+  geom.computeVertexNormals();
 }
 function splitByWheel(geom) {
   // One piece per wheel: each triangle goes to the nearest wheel centre.
@@ -84,7 +131,8 @@ function addGroup(name, geom, g) {
   holder.position.copy(centre).negate();
   pivot.add(holder);
   scene.add(pivot);
-  const mesh = new THREE.Mesh(toCreasedNormals(geom, THREE.MathUtils.degToRad(30)), bodyMat);
+  const shaded = toCreasedNormals(geom, THREE.MathUtils.degToRad(30));
+  const mesh = new THREE.Mesh(shaded, bodyMat);
   holder.add(mesh);
   if (g.creases) {
     const edges = new THREE.EdgesGeometry(geom, g.creaseAngle ?? 35);
@@ -101,6 +149,7 @@ scene.add(sun);
 // ---------- Motion per mode ----------
 
 const ease = (u) => u * u * (3 - 2 * u);
+const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 function pose(i) {
   const u = N > 1 ? i / N : 0;
   for (const g of Object.values(groups)) {
@@ -111,13 +160,32 @@ function pose(i) {
   scene.position.y = 0;
   if (mode === 'turntable') scene.rotation.y = -u * 2 * Math.PI;
   if (mode === 'exploded') {
-    // out, hold, back, hold
-    const k = ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.8 - u) / 0.3)));
-    for (const g of Object.values(groups)) {
-      const e = g.cfg.explode;
-      if (!e) continue;
-      const side = Math.sign(g.centre.z) || 1;
-      g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+    const v = cfg.explodes?.[params.get('variant')];
+    if (v) {
+      // Staged: out (0-45%), hold, back in reverse order (60-95%), hold closed.
+      const out = Math.min(1, u / 0.45);
+      const back = Math.min(1, Math.max(0, (u - 0.6) / 0.35));
+      for (const g of Object.values(groups)) {
+        const step = v.parts[g.cfg.name];
+        if (!step) continue;
+        const [a, b] = step.at;
+        const kOut = easeInOut(Math.min(1, Math.max(0, (out - a) / (b - a))));
+        // Reverse order on the way back: the last part out is the first part in.
+        const kIn = easeInOut(Math.min(1, Math.max(0, (back - (1 - b)) / (b - a))));
+        const k = kOut * (1 - kIn);
+        const side = Math.sign(g.centre.z) || 1;
+        const e = step.move;
+        g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+      }
+    } else {
+      // out, hold, back, hold
+      const k = ease(Math.min(1, Math.max(0, u < 0.5 ? u / 0.3 : (0.8 - u) / 0.3)));
+      for (const g of Object.values(groups)) {
+        const e = g.cfg.explode;
+        if (!e) continue;
+        const side = Math.sign(g.centre.z) || 1;
+        g.pivot.position.add(new THREE.Vector3(e[0], e[1], e[2] * side).multiplyScalar(k));
+      }
     }
   }
   if (mode === 'drive') scene.position.y = 6 * Math.sin(u * 2 * Math.PI * 3);
@@ -184,27 +252,35 @@ const edgeQuad = new THREE.Mesh(
     uniforms: {
       tNormal: { value: normalTarget.texture },
       tDepth: { value: depthTexture },
-      texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) },
+      texel: { value: new THREE.Vector2(1 / W, 1 / H) },
       near: { value: camera.near },
       far: { value: camera.far },
-      edgeDepth: { value: 60 },
-      normalEdge: { value: 0.5 },
+      edgeDepth: { value: cfg.edgeDepth ?? 60 },
+      normalEdge: { value: cfg.normalEdge ?? 0.5 },
+      scanDepth: { value: cfg.scanEdgeDepth ?? cfg.edgeDepth ?? 60 },
+      scanNormal: { value: cfg.scanNormalEdge ?? cfg.normalEdge ?? 0.5 },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tNormal; uniform sampler2D tDepth; uniform vec2 texel; varying vec2 vUv;
       uniform float near; uniform float far; uniform float edgeDepth; uniform float normalEdge;
+      uniform float scanDepth; uniform float scanNormal;
       float lin(float d) { return (near * far) / (far - d * (far - near)); }
       void main() {
         float d = texture2D(tDepth, vUv).r;
-        vec3 n = texture2D(tNormal, vUv).rgb;
+        vec4 nc = texture2D(tNormal, vUv);
+        vec3 n = nc.rgb;
         float e = 0.0;
         for (int i = 0; i < 4; i++) {
           vec2 o = texel * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1));
           float d2 = texture2D(tDepth, vUv + o).r;
-          vec3 n2 = texture2D(tNormal, vUv + o).rgb;
-          e = max(e, smoothstep(edgeDepth * 0.5, edgeDepth, abs(lin(d) - lin(d2))));
-          e = max(e, smoothstep(normalEdge, normalEdge + 0.25, length(n - n2)) * step(d, 0.999999));
+          vec4 nc2 = texture2D(tNormal, vUv + o);
+          vec3 n2 = nc2.rgb;
+          bool scan = min(nc.a, nc2.a) < 0.5;
+          float ed = scan ? scanDepth : edgeDepth;
+          float ne = scan ? scanNormal : normalEdge;
+          e = max(e, smoothstep(ed * 0.5, ed, abs(lin(d) - lin(d2))));
+          e = max(e, smoothstep(ne, ne + 0.25, length(n - n2)) * step(d, 0.999999));
         }
         gl_FragColor = vec4(vec3(e), e);
       }`,
@@ -227,10 +303,14 @@ const chassisNames = allNames.filter((n) => n !== 'body');
 function lineArt(names) {
   show(names);
   for (const l of lines) l.visible = false;
-  scene.overrideMaterial = normalMat;
+  for (const g of Object.values(groups)) {
+    g.mesh.userData.mat = g.mesh.material;
+    g.mesh.material = g.cfg.scan ? scanNormalMat : normalMat;
+  }
   renderer.setRenderTarget(normalTarget);
   renderer.clear();
   renderer.render(scene, camera);
+  for (const g of Object.values(groups)) g.mesh.material = g.mesh.userData.mat;
   renderer.setRenderTarget(null);
   renderer.clear();
   renderer.render(quadScene, quadCam);
@@ -242,6 +322,43 @@ function lineArt(names) {
   show(null);
   const c = canvas(FW, FH);
   c.ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  return despeckle(c);
+}
+/** Drops specks: connected bits of line smaller than cfg.minSpeck pixels (scan noise, not edges). */
+function despeckle(c) {
+  const min = cfg.minSpeck ?? 0;
+  if (!min) return c;
+  const img = c.ctx.getImageData(0, 0, FW, FH);
+  const d = img.data;
+  const seen = new Uint8Array(FW * FH);
+  const stack = [];
+  const comp = [];
+  for (let p = 0; p < FW * FH; p++) {
+    if (seen[p] || d[p * 4 + 3] < 12) continue;
+    comp.length = 0;
+    stack.push(p);
+    seen[p] = 1;
+    while (stack.length) {
+      const q = stack.pop();
+      comp.push(q);
+      const x = q % FW;
+      const y = (q - x) / FW;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= FW || ny >= FH) continue;
+          const n = ny * FW + nx;
+          if (!seen[n] && d[n * 4 + 3] >= 12) {
+            seen[n] = 1;
+            stack.push(n);
+          }
+        }
+      }
+    }
+    if (comp.length < min) for (const q of comp) d[q * 4 + 3] = 0;
+  }
+  c.ctx.putImageData(img, 0, 0);
   return c;
 }
 function fills(names) {
@@ -337,8 +454,20 @@ for (let i = 0; i < N; i++) {
   const a = bodyAlpha(i);
   const ox = (i % cols) * FW;
   const oy = Math.floor(i / cols) * FH;
+  const solidFill = fills(allNames);
+  const chassisFill = a < 1 ? fills(chassisNames) : null;
+  // The ground line passes behind the car: cut the car's silhouette out of it.
   const ground = canvas(FW, FH);
   drawGround(ground.ctx, u);
+  ground.ctx.globalCompositeOperation = 'destination-out';
+  ground.ctx.globalAlpha = a;
+  ground.ctx.drawImage(solidFill.c, 0, 0);
+  if (chassisFill) {
+    ground.ctx.globalAlpha = 1 - a;
+    ground.ctx.drawImage(chassisFill.c, 0, 0);
+  }
+  ground.ctx.globalAlpha = 1;
+  ground.ctx.globalCompositeOperation = 'source-over';
 
   // Line art: solid car, cross-faded to (chassis + ghost body) for x-ray.
   const solid = lineArt(allNames);
@@ -357,10 +486,10 @@ for (let i = 0; i < N; i++) {
 
   // Colour: purple fills (body fades out for x-ray) under the same lines, gradient-tinted.
   colSheet.ctx.globalAlpha = a;
-  colSheet.ctx.drawImage(fills(allNames).c, ox, oy);
-  if (a < 1) {
+  colSheet.ctx.drawImage(solidFill.c, ox, oy);
+  if (chassisFill) {
     colSheet.ctx.globalAlpha = 1 - a;
-    colSheet.ctx.drawImage(fills(chassisNames).c, ox, oy);
+    colSheet.ctx.drawImage(chassisFill.c, ox, oy);
   }
   colSheet.ctx.globalAlpha = 1;
   colSheet.ctx.drawImage(tint(lineLayer).c, ox, oy);

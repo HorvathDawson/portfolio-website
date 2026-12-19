@@ -42,4 +42,5 @@ __pycache__/
 
 record-demos-debug/
 scripts/leg-walk/model/
-scripts/car-render/model/
+scripts/car-render/model*/
+scripts/car-render/tmp/

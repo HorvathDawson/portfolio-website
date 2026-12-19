@@ -32,7 +32,15 @@ byid={m['id']:m for m in scan}
 groups['body']=[tri_arrays(byid[i]['pos'],byid[i]['idx']) for i in (8551,8563,8576,8588,8593,8599)]
 groups['body']=[decimate(p,t,11.0) for p,t in groups['body']]
 p,t=tri_arrays(byid[31895]['pos'],byid[31895]['idx']); groups['engine']=[decimate(p,t,9.0)]
-p,t=tri_arrays(byid[1132263]['pos'],byid[1132263]['idx']); rear_scan=decimate(p,t,6.0)
+p,t=tri_arrays(byid[1132263]['pos'],byid[1132263]['idx'])
+# The diff scan sits ~300 mm above the axle and faces backwards (pinion toward the
+# rear). Turn it 180 deg about vertical and set it on the axle line, pinion forward
+# toward the driveshaft (x ~ -27, rear end y ~ 2081).
+blob=(p[:,0]>=50)&(p[:,2]>240)
+c=np.array([300.,2420.,410.])
+q=p[blob]-c; q[:,0]*=-1; q[:,1]*=-1
+p=p.copy(); p[blob]=q+np.array([-12.,2374.,115.])
+rear_scan=decimate(p,t,6.0)
 common=None
 def load(g):
     return json.load(open(f'/tmp/a40/groups/{g}.json'))['meshes']
