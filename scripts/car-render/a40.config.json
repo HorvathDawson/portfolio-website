@@ -379,5 +379,24 @@
   },
   "minSpeck": 40,
   "normalEdge": 0.75,
-  "edgeDepth": 90
+  "edgeDepth": 90,
+  "cuts": [
+    {
+      "group": "body",
+      "p0": [
+        718,
+        800
+      ],
+      "dir": [
+        227,
+        386
+      ],
+      "halfThick": 60,
+      "along": [
+        45,
+        405
+      ],
+      "xMax": 485
+    }
+  ]
 }

@@ -53,10 +53,33 @@ for (const g of cfg.groups) {
       if (Math.abs(x - fix.centre[0]) < fix.halfWidth && Math.hypot(y - fix.centre[1], z - fix.centre[2]) < fix.radius) pos.setZ(j, z + fix.dz);
     }
   }
+  for (const cut of (cfg.cuts ?? []).filter((c) => c.group === g.name)) cutOut(geom, cut);
   geom.applyMatrix4(toWorld);
   for (const [k, part] of (g.split ? splitByWheel(geom) : [geom]).entries()) {
     addGroup(g.split ? `${g.name}${k}` : g.name, part, g);
   }
+}
+/**
+ * Removes triangles (in CAD mm) inside a slab: a panel such as glass the scan caught.
+ * The slab runs from p0 along dir in the y-z plane, with halfThick either side, and |x| < xMax.
+ */
+function cutOut(geom, cut) {
+  const pos = geom.attributes.position.array;
+  const len = Math.hypot(cut.dir[0], cut.dir[1]);
+  const [dy, dz] = [cut.dir[0] / len, cut.dir[1] / len];
+  const keep = [];
+  for (let t = 0; t < pos.length; t += 9) {
+    const x = (pos[t] + pos[t + 3] + pos[t + 6]) / 3;
+    const y = (pos[t + 1] + pos[t + 4] + pos[t + 7]) / 3 - cut.p0[0];
+    const z = (pos[t + 2] + pos[t + 5] + pos[t + 8]) / 3 - cut.p0[1];
+    const along = y * dy + z * dz;
+    const across = -y * dz + z * dy;
+    const inside = Math.abs(x) < cut.xMax && Math.abs(across) < cut.halfThick && along > cut.along[0] && along < cut.along[1];
+    if (!inside) for (let j = 0; j < 9; j++) keep.push(pos[t + j]);
+  }
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+  geom.deleteAttribute('normal');
+  geom.computeVertexNormals();
 }
 function splitByWheel(geom) {
   // One piece per wheel: each triangle goes to the nearest wheel centre.
