@@ -1,0 +1,53 @@
+{
+  "_doc": "Running-engine section for the Buell card. Geometry in CAD mm (y up, crank along x, front cylinder toward +z). See scripts/engine-run/README.md.",
+  "output": {
+    "dir": "public/assets/projects/buell-lightning/engine",
+    "name": "section-view",
+    "width": 824,
+    "height": 637,
+    "supersample": 2,
+    "frames": 48,
+    "fps": 16
+  },
+  "view": {
+    "_doc": "pixels per mm, and where the crank centre lands in the frame (matches the line art behind it)",
+    "scale": 1.0,
+    "crankPx": [
+      490,
+      437
+    ]
+  },
+  "engine": {
+    "_doc": "XB12: 88.9 mm bore, 96.8 mm stroke, 45 degree V, both rods on one crankpin (fork and blade). Front fires, rear fires 315 degrees later, front again 405 degrees after that.",
+    "bore": 88.9,
+    "stroke": 96.8,
+    "rod": 189,
+    "vAngle": 45,
+    "crownAtTdc": 254,
+    "rearFiresAfter": 315,
+    "valveLift": 12.5,
+    "intake": [
+      340,
+      580
+    ],
+    "exhaust": [
+      140,
+      380
+    ],
+    "spark": 700
+  },
+  "colors": {
+    "cut": "#f6f3ff",
+    "surface": "#2b2f5c",
+    "moving": "#5a35cf",
+    "movingCut": "#7a55ec",
+    "charge": "#38bdf8",
+    "flameCore": "#fff6c8",
+    "flame": "#f3de40",
+    "burn": "#ed601a",
+    "exhaust": "#9b8fae",
+    "intakeFlow": "#7fd8ff",
+    "exhaustFlow": "#ff8a5c",
+    "_doc": "intakeFlow / exhaustFlow: the port arrows, in the PAPR airflow colours"
+  }
+}
