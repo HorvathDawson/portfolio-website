@@ -3,8 +3,8 @@ import { LayeredArt } from '../components/visuals/LayeredArt';
 import { WalkingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
+import { A40Exploded } from '../components/visuals/A40Exploded';
 import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
-import { FumeExtractorArm } from '../components/visuals/FumeExtractorArm';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
@@ -57,34 +57,24 @@ export const projects: Project[] = [
   },
   {
     id: 'opensim2real',
-    category: 'Opensource Robotics',
+    category: 'Open-Source Robotics',
     title: 'OpenSim2Real',
-    description: 'Open Sim2Real is a open source project striving to develop a simple inexpensive platform for Sim2Real research.',
+    description: 'OpenSim2Real is an open-source project building a simple, inexpensive platform for Sim2Real robotics research.',
     link: 'https://opensim2real.github.io/os2r-superbuild/docs/index.html',
     buttonText: 'Explore More',
     visual: <WalkingLeg />,
   },
   {
-    id: 'a40austin',
+    id: 'garage',
     category: 'In Progress',
-    title: '1950 A40 Austin',
-    description: 'Currently modernizing a 1950 Austin A40 by upgrading its suspension, brakes, and motor, blending modern performance with a classic design.',
+    title: 'The Garage',
+    description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
     link: '/garage',
-    buttonText: 'The Garage',
+    buttonText: 'Enter the Garage',
     internal: true,
-    visual: (
-      <LayeredArt
-        width={1205}
-        height={757}
-        data-scroll
-        layers={[
-          { layer: 'foreground', src: '/assets/projects/a40-austin/colored.svg' },
-          { layer: 'background', src: '/assets/projects/a40-austin/outline.svg' },
-        ]}
-      />
-    ),
-    // Car drives in from the lower left.
-    animation: (offset) => `translate3d(${-200 * below(offset)}px, ${100 * below(offset)}px, 0)`,
+    linkVisual: true,
+    // The A40 from Dawson's CAD coming apart and going back together.
+    visual: <A40Exploded />,
   },
   {
     id: 'papr',
@@ -124,9 +114,9 @@ export const projects: Project[] = [
   },
   {
     id: 'buell',
-    category: 'Fix',
+    category: 'Mechanical',
     title: 'Buell Motor Rebuild',
-    description: 'Rebuilt a 2008 Buell XB9SX motor by disassembling, inspecting, and replacing worn components, requiring precision and expertise to restore performance and reliability.',
+    description: 'Rebuilt the motor of a 2008 Buell XB9SX: tore it down, inspected every part, and replaced the worn components to bring back its performance and reliability.',
     visual: <MotorcycleParts />,
     // Engine is assembled when centred and explodes along a 60° line either side.
     animation: (offset, part) => {
@@ -135,49 +125,10 @@ export const projects: Project[] = [
     },
   },
   {
-    id: 'fume-extractor',
-    category: 'Project',
-    title: 'Fume Extractor',
-    description: 'Designed and built a low-cost fume extractor arm with an inline fan, counterbalance system, friction joints, and a welded, mobile stand.',
-    visual: <FumeExtractorArm />,
-  },
-  {
-    id: 'esk8',
-    category: 'Project',
-    title: 'DIY E-Sk8',
-    description: 'Designed and built a DIY electric skateboard with dual 6374 motors, a custom 10s4p Li-ion battery, and Vedder ESCs, optimized for daily commuting with waterproofing and tailored gearing.',
-    visual: (
-      <LayeredArt
-        width={900}
-        height={600}
-        layers={[
-          { layer: 'foreground', src: '/assets/projects/electric-skateboard/colored.webp' },
-          { layer: 'background', src: '/assets/projects/electric-skateboard/outline.svg' },
-        ]}
-      />
-    ),
-  },
-  {
-    id: '3dprinter',
-    category: 'Scholarship',
-    title: 'Low-Cost 3D Printer Build',
-    description: 'Built in 2015, when 3D printers were still rare and expensive, this low-cost printer was inspired by the open-source Prusa i3: an Arduino Mega with a RAMPS 1.4 board, an MDF frame and custom wiring, balancing print quality against cost.',
-    visual: (
-      <LayeredArt
-        width={1000}
-        height={700}
-        layers={[
-          { layer: 'foreground', src: '/assets/projects/3d-printer/colored.webp' },
-          { layer: 'background', src: '/assets/projects/3d-printer/outline.webp' },
-        ]}
-      />
-    ),
-  },
-  {
     id: 'resume',
-    category: 'Offline Website',
+    category: 'Printable',
     title: 'Resume',
-    description: 'If you feel inclined to take the experience offline.',
+    description: 'Prefer it on paper? My resume, ready to view, download or print.',
     link: RESUME_VIEW_PATH,
     buttonText: 'View Resume',
     visual: <TabletDisplay />,

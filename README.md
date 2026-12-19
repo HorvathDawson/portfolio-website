@@ -7,12 +7,14 @@ the software that runs them. **[Visit the site →](https://dawsonhorvath.com)**
 
 ## What's on it
 
-- **Projects**: a web app for BC fishing regulations, robotics, a motorcycle engine rebuild, an
-  electric skateboard, a 3D printer and more. Each card shows a line drawing that fills with
+- **Projects**: a web app for BC fishing regulations, robotics, a self-driving car simulation, a
+  motorcycle engine rebuild and more. Each card shows a line drawing that fills with
   colour as you hover over it; some also play a short screen recording, like Can I Fish This?
   on both desktop and phone.
-- **[The A40 build log](https://dawsonhorvath.com/a40)**: an ongoing restomod of a 1950 Austin
-  A40, covering suspension, steering, frame and wiring design, with a roadmap.
+- **[The Garage](https://dawsonhorvath.com/garage)**: build and maintenance logs for Dawson's cars. The
+  [A40 build log](https://dawsonhorvath.com/a40) follows an ongoing restomod of a 1950 Austin A40,
+  covering suspension, steering, frame and wiring design, with a roadmap; the Autozam AZ-1 has a
+  maintenance and mods log.
 - **[Resume](https://dawsonhorvath.com/resume-generator/?resume=dawson&mode=view)**: the live
   resume, made with [Resume Builder](https://github.com/HorvathDawson/resume-generator), a
   companion project anyone can use to make their own.
