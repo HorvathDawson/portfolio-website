@@ -1,3 +1,10 @@
+/* Space Mono, served from this site (no Google Fonts round trips); the two
+   upright weights are preloaded by vite.plugins.ts fontPreload(). */
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+@import '@fontsource/space-mono/400-italic.css';
+@import '@fontsource/space-mono/700-italic.css';
+
 /* Document base. The root background is the canvas colour, seen when the
    page overscrolls and, in Safari, in strips not yet drawn during a fast
    scroll; body and the page layers paint over it. It is the site's dark blue

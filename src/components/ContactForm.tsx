@@ -187,6 +187,7 @@ export const ContactForm: React.FC = () => {
         <div
           ref={turnstileRef}
           className="contact-verification-field"
+          role="group"
           aria-label="Verification"
         />
 
