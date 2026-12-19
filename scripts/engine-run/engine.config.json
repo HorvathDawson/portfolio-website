@@ -34,7 +34,8 @@
       140,
       380
     ],
-    "spark": 700
+    "spark": 700,
+    "explodeStep": 45
   },
   "colors": {
     "cut": "#f6f3ff",
@@ -49,5 +50,10 @@
     "intakeFlow": "#7fd8ff",
     "exhaustFlow": "#ff8a5c",
     "_doc": "intakeFlow / exhaustFlow: the port arrows, in the PAPR airflow colours"
+  },
+  "explode": {
+    "_doc": "Coming-apart sprite: frames from apart to assembled, and how far the camera pulls back when apart (1 = the running framing).",
+    "frames": 12,
+    "zoomApart": 0.72
   }
 }

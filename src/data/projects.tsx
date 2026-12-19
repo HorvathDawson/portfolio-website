@@ -4,7 +4,7 @@ import { WalkingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
 import { A40Exploded } from '../components/visuals/A40Exploded';
-import { MotorcycleParts } from '../components/visuals/MotorcycleParts';
+import { BuellEngine } from '../components/visuals/BuellEngine';
 import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
@@ -39,8 +39,6 @@ const below = (offset: number) => Math.max(0, offset);
 
 /** The robot's layers cross-fade instead of switching instantly. */
 const FADE = { transition: 'opacity 0.3s ease' };
-
-const BUELL_ANGLE = (60 * Math.PI) / 180;
 
 export const projects: Project[] = [
   {
@@ -117,12 +115,7 @@ export const projects: Project[] = [
     category: 'Mechanical',
     title: 'Buell Motor Rebuild',
     description: 'Rebuilt the motor of a 2008 Buell XB9SX: tore it down, inspected every part, and replaced the worn components to bring back its performance and reliability.',
-    visual: <MotorcycleParts />,
-    // Engine is assembled when centred and explodes along a 60° line either side.
-    animation: (offset, part) => {
-      const distance = 40 * Number(part.dataset.scroll) * Math.min(1, Math.abs(offset));
-      return `translate3d(${distance * Math.cos(BUELL_ANGLE)}px, ${-distance * Math.sin(BUELL_ANGLE)}px, 0)`;
-    },
+    visual: <BuellEngine />,
   },
   {
     id: 'resume',

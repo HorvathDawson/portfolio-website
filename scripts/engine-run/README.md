@@ -6,7 +6,14 @@ pistons, valves, springs and rockers moving, with the intake charge (blue), spar
 burning gas and exhaust (orange to grey) in each cylinder. Flow through the ports is drawn like
 the PAPR card's airflow: faint guide lines with glowing chevrons, blue in and orange out.
 
-It is two stacked images: `section-static.webp` (the heads, cylinders and case, which never move,
+The card (`src/components/visuals/BuellEngine.tsx`) works like the PAPR card. At rest it shows
+the engine apart as line art (`outline-exploded.webp`, edges of the coloured render). On hover a
+12-frame sprite (`assemble-sprite.webp`) plays the parts coming together, the rocker covers, rocker
+boxes, heads and cylinders each dropping down their bore while the camera eases in. Then the running
+engine fades in. On phones and tablets, scrolling the card up the screen steps through the same
+sprite, and once the engine is together it runs. Stacked layouts get the `-half` files.
+
+The running engine is two stacked images: `section-static.webp` (the heads, cylinders and case, which never move,
 drawn once) and `section-view.webp` (only the moving parts and gas, animated). Keeping the detailed
 heads out of the animation keeps it under 1 MB.
 
@@ -29,8 +36,9 @@ kept whole so they can be seen rocking. The cam-chest and gearbox line art on th
     node --max-old-space-size=12000 scripts/engine-run/tessellate-buell.mjs "Buell XB12 Engine Assembly.STEP" /tmp/buell.json
     python3 -I scripts/engine-run/pack-buell.py /tmp/buell.json scripts/engine-run/model
 
-    # render (about 1 minute) and encode the two card layers, the still, and a preview GIF
+    # render (about 1 minute), then the coming-apart frames, and encode every card layer and a preview GIF
     node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames
+    node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames --explode
     python3 -I scripts/engine-run/encode.py /tmp/engine-frames --gif /tmp/buell-running.gif
 
 `model/` is git-ignored. The renderer needs Playwright's Chromium; set `CHROMIUM_PATH` to use
