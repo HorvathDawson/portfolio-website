@@ -157,6 +157,14 @@
       "distance": 10000,
       "targetY": 400,
       "margin": 0.06
+    },
+    "threequarterRight": {
+      "yaw": 142,
+      "pitch": 12,
+      "fov": 28,
+      "distance": 10000,
+      "targetY": 500,
+      "margin": 0.09
     }
   },
   "style": {
