@@ -82,7 +82,6 @@ export const LaptopWithScreen: React.FC = () => {
                 className="computer-screen"
                 src={`${ART}/simulation-demo.webp`}
                 animated
-                half
                 style={{ top: '10%', left: '4%', width: '92%', height: '84%', objectFit: 'cover', objectPosition: 'center', zIndex: 6 }}
               />
             </div>
