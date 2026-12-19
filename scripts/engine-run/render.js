@@ -548,8 +548,8 @@ function gasPose(k, c, cyc, s, puff) {
 window.renderFrame = (i, opts = {}) => {
   const layer = opts.layer ?? 'full';
   const theta = (i / O.frames) * 720;
-  // zoom out about the crank (so the parts fit when apart)
-  const z = opts.zoom ?? 1;
+  // zoom about the crank: one zoom for every layer, so the engine never changes size
+  const z = opts.zoom ?? V.zoom ?? 1;
   camera.left = CR.z - V.crankPx[0] / (V.scale * z);
   camera.right = camera.left + O.width / (V.scale * z);
   camera.top = CR.y + V.crankPx[1] / (V.scale * z);

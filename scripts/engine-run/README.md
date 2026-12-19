@@ -9,7 +9,7 @@ the PAPR card's airflow: faint guide lines with glowing chevrons, blue in and or
 The card (`src/components/visuals/BuellEngine.tsx`) works like the PAPR card. At rest it shows
 the engine apart as line art (`outline-exploded.webp`, edges of the coloured render). On hover a
 12-frame sprite (`assemble-sprite.webp`) plays the parts coming together, the rocker covers, rocker
-boxes, heads and cylinders each dropping down their bore while the camera eases in. Then the running
+boxes, heads and cylinders each dropping down their bore. Then the running
 engine fades in. On phones and tablets, scrolling the card up the screen steps through the same
 sprite, and once the engine is together it runs. Stacked layouts get the `-half` files.
 

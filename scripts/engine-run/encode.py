@@ -24,8 +24,18 @@ size = (out['width'], out['height'])
 dest = ROOT / out['dir']
 
 # static layer: the old line art shows only where the engine (plus a small margin) leaves the canvas empty
+ZOOM = cfg['view'].get('zoom', 1)
+CX, CY = cfg['view']['crankPx']
+
+
+def zoomed_side(z=ZOOM):
+    """The gearbox line art (drawn at zoom 1), scaled about the crank like the camera."""
+    side_full = Image.open(HERE / 'side-lines.webp').convert('RGBA')
+    return side_full.transform(size, Image.AFFINE, (1 / z, 0, CX - CX / z, 0, 1 / z, CY - CY / z), Image.BICUBIC)
+
+
 static = Image.open(frames_dir / 'static.png').convert('RGBA').resize(size, Image.LANCZOS)
-side = Image.open(HERE / 'side-lines.webp').convert('RGBA')
+side = zoomed_side()
 covered = static.getchannel('A').point(lambda a: 255 if a > 8 else 0).filter(ImageFilter.MaxFilter(5))
 side.putalpha(Image.composite(Image.new('L', size, 0), side.getchannel('A'), covered))
 side.alpha_composite(static)
@@ -62,25 +72,12 @@ small[0].save(dest / f"{out['name']}-half.webp", save_all=True, append_images=sm
 # Coming apart (render-engine-run.mjs --explode): frame 0 apart, last frame assembled.
 exploded = sorted(frames_dir.glob('explode-*.png'))
 if exploded:
-    ex = cfg['explode']
     n = len(exploded)
-    cx, cy = cfg['view']['crankPx']
-    side_full = Image.open(HERE / 'side-lines.webp').convert('RGBA')
-
-    def zoomed_side(z):
-        """The gearbox line art, scaled about the crank like the camera (it stays with the case)."""
-        return side_full.transform(size, Image.AFFINE, (1 / z, 0, cx - cx / z, 0, 1 / z, cy - cy / z), Image.BICUBIC)
-
-    def zoom_at(i):
-        t = i / (n - 1)
-        e = 1 - t * t * (3 - 2 * t)
-        return ex['zoomApart'] + (1 - ex['zoomApart']) * (1 - e)
-
     cols = 4
     rows = -(-n // cols)
     sheet = Image.new('RGBA', (size[0] * cols, size[1] * rows))
     for i, path in enumerate(exploded):
-        f = zoomed_side(zoom_at(i))
+        f = zoomed_side()
         f.alpha_composite(Image.open(path).convert('RGBA').resize(size, Image.LANCZOS))
         sheet.paste(f, ((i % cols) * size[0], (i // cols) * size[1]))
     sheet.save(dest / 'assemble-sprite.webp', quality=72, alpha_quality=70, method=6)
@@ -98,7 +95,7 @@ if exploded:
     lines = np.zeros(src.shape[:2] + (4,), np.uint8)
     lines[..., :3] = 255
     lines[..., 3] = (np.clip((g - 0.25) / 0.15, 0, 1) * 255).astype(np.uint8)
-    outline = zoomed_side(zoom_at(0))
+    outline = zoomed_side()
     outline.alpha_composite(Image.fromarray(lines).resize(size, Image.LANCZOS))
     outline.save(dest / 'outline-exploded.webp', quality=85, alpha_quality=80, method=6)
     meta = dict(frames=n, cols=cols, rows=rows)

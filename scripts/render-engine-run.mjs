@@ -49,12 +49,12 @@ try {
   });
   await mkdir(framesDir, { recursive: true });
   if (explode) {
-    // coming apart, apart (i = 0) to assembled (i = n - 1), eased, with the camera easing back in
-    const { frames: n, zoomApart } = config.explode;
+    // coming apart, apart (i = 0) to assembled (i = n - 1), eased
+    const { frames: n } = config.explode;
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const e = 1 - t * t * (3 - 2 * t);
-      const url = await page.evaluate(([o]) => window.renderFrame(0, o), [{ layer: 'full', noGas: true, noLift: true, explode: e, zoom: zoomApart + (1 - zoomApart) * (1 - e) }]);
+      const url = await page.evaluate(([o]) => window.renderFrame(0, o), [{ layer: 'full', noGas: true, noLift: true, explode: e }]);
       await writeFile(join(framesDir, `explode-${String(i).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1], 'base64'));
       process.stdout.write(`${i} `);
     }
