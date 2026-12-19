@@ -39,6 +39,9 @@ const groups = {};
 const lines = [];
 const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.75, metalness: 0.1 });
 const normalMat = new THREE.MeshNormalMaterial();
+// Scanned meshes write alpha 0 in the normal pass, so the edge shader can trace them with their own,
+// stricter thresholds (scan grain and overlapping shells otherwise turn into speckle).
+const scanNormalMat = new THREE.MeshNormalMaterial({ opacity: 0 });
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 0.8 * SS });
 lineMat.resolution.set(W, H);
@@ -67,15 +70,36 @@ function cutOut(geom, cut) {
   const pos = geom.attributes.position.array;
   const len = Math.hypot(cut.dir[0], cut.dir[1]);
   const [dy, dz] = [cut.dir[0] / len, cut.dir[1] / len];
+  const mid = (cut.along[0] + cut.along[1]) / 2;
+  const half = (cut.along[1] - cut.along[0]) / 2;
+  // Rounded corners when cut.round is set: a superellipse of that power over the x-along rectangle.
+  const inside = (x, y, z) => {
+    const along = (y - cut.p0[0]) * dy + (z - cut.p0[1]) * dz;
+    const across = -(y - cut.p0[0]) * dz + (z - cut.p0[1]) * dy;
+    if (Math.abs(across) > cut.halfThick) return false;
+    return cut.round
+      ? (Math.abs(x) / cut.xMax) ** cut.round + (Math.abs(along - mid) / half) ** cut.round < 1
+      : Math.abs(x) < cut.xMax && Math.abs(along - mid) < half;
+  };
   const keep = [];
+  // Triangles on the cut's rim are split (4 ways, a few levels) so the rim follows the curve
+  // instead of the scan's triangle edges.
+  const visit = (a, b, c, depth) => {
+    const ins = [a, b, c].map((p) => inside(...p));
+    const centre = inside((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3);
+    if (ins.every((v) => v === centre) || depth === 0) {
+      if (!centre) keep.push(...a, ...b, ...c);
+      return;
+    }
+    const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+    const [ab, bc, ca] = [m(a, b), m(b, c), m(c, a)];
+    visit(a, ab, ca, depth - 1);
+    visit(ab, b, bc, depth - 1);
+    visit(ca, bc, c, depth - 1);
+    visit(ab, bc, ca, depth - 1);
+  };
   for (let t = 0; t < pos.length; t += 9) {
-    const x = (pos[t] + pos[t + 3] + pos[t + 6]) / 3;
-    const y = (pos[t + 1] + pos[t + 4] + pos[t + 7]) / 3 - cut.p0[0];
-    const z = (pos[t + 2] + pos[t + 5] + pos[t + 8]) / 3 - cut.p0[1];
-    const along = y * dy + z * dz;
-    const across = -y * dz + z * dy;
-    const inside = Math.abs(x) < cut.xMax && Math.abs(across) < cut.halfThick && along > cut.along[0] && along < cut.along[1];
-    if (!inside) for (let j = 0; j < 9; j++) keep.push(pos[t + j]);
+    visit([pos[t], pos[t + 1], pos[t + 2]], [pos[t + 3], pos[t + 4], pos[t + 5]], [pos[t + 6], pos[t + 7], pos[t + 8]], cut.subdivide ?? 4);
   }
   geom.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
   geom.deleteAttribute('normal');
@@ -233,22 +257,30 @@ const edgeQuad = new THREE.Mesh(
       far: { value: camera.far },
       edgeDepth: { value: cfg.edgeDepth ?? 60 },
       normalEdge: { value: cfg.normalEdge ?? 0.5 },
+      scanDepth: { value: cfg.scanEdgeDepth ?? cfg.edgeDepth ?? 60 },
+      scanNormal: { value: cfg.scanNormalEdge ?? cfg.normalEdge ?? 0.5 },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
       uniform sampler2D tNormal; uniform sampler2D tDepth; uniform vec2 texel; varying vec2 vUv;
       uniform float near; uniform float far; uniform float edgeDepth; uniform float normalEdge;
+      uniform float scanDepth; uniform float scanNormal;
       float lin(float d) { return (near * far) / (far - d * (far - near)); }
       void main() {
         float d = texture2D(tDepth, vUv).r;
-        vec3 n = texture2D(tNormal, vUv).rgb;
+        vec4 nc = texture2D(tNormal, vUv);
+        vec3 n = nc.rgb;
         float e = 0.0;
         for (int i = 0; i < 4; i++) {
           vec2 o = texel * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1));
           float d2 = texture2D(tDepth, vUv + o).r;
-          vec3 n2 = texture2D(tNormal, vUv + o).rgb;
-          e = max(e, smoothstep(edgeDepth * 0.5, edgeDepth, abs(lin(d) - lin(d2))));
-          e = max(e, smoothstep(normalEdge, normalEdge + 0.25, length(n - n2)) * step(d, 0.999999));
+          vec4 nc2 = texture2D(tNormal, vUv + o);
+          vec3 n2 = nc2.rgb;
+          bool scan = min(nc.a, nc2.a) < 0.5;
+          float ed = scan ? scanDepth : edgeDepth;
+          float ne = scan ? scanNormal : normalEdge;
+          e = max(e, smoothstep(ed * 0.5, ed, abs(lin(d) - lin(d2))));
+          e = max(e, smoothstep(ne, ne + 0.25, length(n - n2)) * step(d, 0.999999));
         }
         gl_FragColor = vec4(vec3(e), e);
       }`,
@@ -271,10 +303,14 @@ const chassisNames = allNames.filter((n) => n !== 'body');
 function lineArt(names) {
   show(names);
   for (const l of lines) l.visible = false;
-  scene.overrideMaterial = normalMat;
+  for (const g of Object.values(groups)) {
+    g.mesh.userData.mat = g.mesh.material;
+    g.mesh.material = g.cfg.scan ? scanNormalMat : normalMat;
+  }
   renderer.setRenderTarget(normalTarget);
   renderer.clear();
   renderer.render(scene, camera);
+  for (const g of Object.values(groups)) g.mesh.material = g.mesh.userData.mat;
   renderer.setRenderTarget(null);
   renderer.clear();
   renderer.render(quadScene, quadCam);

@@ -1,5 +1,5 @@
 {
-  "dir": "scripts/car-render/model",
+  "dir": "scripts/car-render/model-qem",
   "groundZ": -200,
   "midY": 1320,
   "frameWidth": 640,
@@ -34,7 +34,8 @@
         0,
         900,
         0
-      ]
+      ],
+      "scan": true
     },
     {
       "name": "engine",
@@ -43,7 +44,8 @@
         250,
         500,
         0
-      ]
+      ],
+      "scan": true
     },
     {
       "name": "enginebrep",
@@ -377,7 +379,7 @@
       }
     }
   },
-  "minSpeck": 40,
+  "minSpeck": 60,
   "normalEdge": 0.6,
   "edgeDepth": 75,
   "cuts": [
@@ -393,10 +395,11 @@
       ],
       "halfThick": 40,
       "along": [
-        70,
-        320
+        50,
+        350
       ],
-      "xMax": 470
+      "xMax": 500,
+      "round": 5
     }
   ]
 }
