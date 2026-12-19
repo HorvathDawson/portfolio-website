@@ -5,7 +5,7 @@ sprite sheets to `public/assets/projects/opensim2real/`, plus their layout in
 `src/components/visuals/leg-walk.meta.json`:
 
 - `leg-walk-outline-spritesheet.webp`: white line art, shown at rest
-- `leg-walk-colored-spritesheet.webp`: deep purple fill with gradient lines (the site's
+- `leg-walk-colored-v2.webp` (and `-half` for phones): deep purple fill with gradient lines (the site's
   colour art style), cross-faded in on hover
 
 `motion` in the config picks the script from `motion.js`: `learning` (a training

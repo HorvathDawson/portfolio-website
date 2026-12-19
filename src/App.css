@@ -565,6 +565,8 @@ h1 {
 
 @media screen and (max-width: 991px) {
   .project-card-media {
+    /* Stacked, the art sets its own height (a zero basis would collapse it). */
+    flex: 0 0 auto;
     width: 100%;
     height: 65vw;
     max-height: none;

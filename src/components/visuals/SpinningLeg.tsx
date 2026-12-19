@@ -1,7 +1,8 @@
 import React from 'react';
 import spinColored from '/assets/projects/opensim2real/leg-colored-spritesheet.webp';
 import spinOutline from '/assets/projects/opensim2real/leg-outline-spritesheet.webp';
-import walkColored from '/assets/projects/opensim2real/leg-walk-colored-spritesheet.webp';
+import walkColored from '/assets/projects/opensim2real/leg-walk-colored-v2.webp';
+import walkColoredSmall from '/assets/projects/opensim2real/leg-walk-colored-v2-half.webp';
 import walkOutline from '/assets/projects/opensim2real/leg-walk-outline-spritesheet.webp';
 import walkMeta from './leg-walk.meta.json';
 import { SpriteGrid } from './SpriteGrid';
@@ -65,5 +66,5 @@ export const SpinningLeg: React.FC = () => <SpriteLeg outline={spinOutline} colo
  * grid of frames. Reduced motion holds a frame of the last, successful episode.
  */
 export const WalkingLeg: React.FC = () => (
-  <SpriteGrid outline={walkOutline} colored={walkColored} meta={walkMeta} stillFrame={Math.floor(walkMeta.frames * 0.9)} />
+  <SpriteGrid outline={walkOutline} colored={walkColored} coloredSmall={walkColoredSmall} meta={walkMeta} stillFrame={Math.floor(walkMeta.frames * 0.9)} />
 );
