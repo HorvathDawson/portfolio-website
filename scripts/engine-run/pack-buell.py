@@ -88,7 +88,7 @@ buf = bytearray(); man = []
 for p in parts:
     if 'mesh' not in p: man.append(p); continue
     i = p['mesh']; pos = P[i]; idx = np.array(M[i]['idx'], np.uint32)
-    p.update(name=names[i][1], posOffset=len(buf), posCount=len(pos)); buf += pos.tobytes()
+    p.update(name=names[i][1], path=' / '.join(n for n in names[i][0] if n), posOffset=len(buf), posCount=len(pos)); buf += pos.tobytes()
     p.update(idxOffset=len(buf), idxCount=len(idx)); buf += idx.tobytes()
     man.append(p)
 # spark-plug tips: the plug vertex nearest the top of each bore
