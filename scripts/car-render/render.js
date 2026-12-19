@@ -357,8 +357,20 @@ for (let i = 0; i < N; i++) {
   const a = bodyAlpha(i);
   const ox = (i % cols) * FW;
   const oy = Math.floor(i / cols) * FH;
+  const solidFill = fills(allNames);
+  const chassisFill = a < 1 ? fills(chassisNames) : null;
+  // The ground line passes behind the car: cut the car's silhouette out of it.
   const ground = canvas(FW, FH);
   drawGround(ground.ctx, u);
+  ground.ctx.globalCompositeOperation = 'destination-out';
+  ground.ctx.globalAlpha = a;
+  ground.ctx.drawImage(solidFill.c, 0, 0);
+  if (chassisFill) {
+    ground.ctx.globalAlpha = 1 - a;
+    ground.ctx.drawImage(chassisFill.c, 0, 0);
+  }
+  ground.ctx.globalAlpha = 1;
+  ground.ctx.globalCompositeOperation = 'source-over';
 
   // Line art: solid car, cross-faded to (chassis + ghost body) for x-ray.
   const solid = lineArt(allNames);
@@ -377,10 +389,10 @@ for (let i = 0; i < N; i++) {
 
   // Colour: purple fills (body fades out for x-ray) under the same lines, gradient-tinted.
   colSheet.ctx.globalAlpha = a;
-  colSheet.ctx.drawImage(fills(allNames).c, ox, oy);
-  if (a < 1) {
+  colSheet.ctx.drawImage(solidFill.c, ox, oy);
+  if (chassisFill) {
     colSheet.ctx.globalAlpha = 1 - a;
-    colSheet.ctx.drawImage(fills(chassisNames).c, ox, oy);
+    colSheet.ctx.drawImage(chassisFill.c, ox, oy);
   }
   colSheet.ctx.globalAlpha = 1;
   colSheet.ctx.drawImage(tint(lineLayer).c, ox, oy);
