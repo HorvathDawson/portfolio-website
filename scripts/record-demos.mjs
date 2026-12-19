@@ -5,12 +5,12 @@
 //   npm install --no-save playwright && npx playwright install chromium
 //   node scripts/record-demos.mjs
 //
-// Needs ffmpeg with libwebp. The GitHub Action in .github/workflows/record-demos.yml
+// Needs ffmpeg with libx264 and libwebp. The GitHub Action in .github/workflows/record-demos.yml
 // runs this and commits the results. Each run writes, in
 // public/assets/projects/bc-fishing-regulations/:
-//   desktop-demo.webp, mobile-demo.webp          animated, looping
-//   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
-//   desktop-demo-half.webp, mobile-demo-half.webp     half size, for phones
+//   desktop-demo.mp4, mobile-demo.mp4                  H.264, silent, played on a loop
+//   desktop-demo-half.mp4, mobile-demo-half.mp4        half size, for phones
+//   desktop-demo-still.webp, mobile-demo-still.webp    last frame: poster and reduced motion
 //
 // DEMO_DEBUG=1 logs what the page shows once the water's page opens.
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
@@ -211,15 +211,16 @@ async function visit(page, touch, started) {
 const MAX_SECONDS = 32;
 
 function encode(video, start, { name, outWidth }) {
-  const out = path.join(OUT, `${name}-demo.webp`);
+  const out = path.join(OUT, `${name}-demo.mp4`);
+  const half = path.join(OUT, `${name}-demo-half.mp4`);
   const still = path.join(OUT, `${name}-demo-still.webp`);
-  const half = path.join(OUT, `${name}-demo-half.webp`);
+  // Video, not animated WebP: the same frames at a third to a half of the size.
   for (const [file, width] of [[out, outWidth], [half, Math.round(outWidth / 4) * 2]]) {
     const scale = `fps=10,scale=${width}:-2:flags=lanczos`;
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(start), '-t', String(MAX_SECONDS), '-i', video, '-vf', scale, '-c:v', 'libwebp_anim', '-quality', '55', '-compression_level', '6', '-loop', '0', file]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(start), '-t', String(MAX_SECONDS), '-i', video, '-vf', scale, '-an', '-c:v', 'libx264', '-crf', '26', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
   }
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-sseof', '-0.4', '-i', video, '-vf', `scale=${outWidth}:-2:flags=lanczos`, '-frames:v', '1', '-c:v', 'libwebp', '-quality', '85', still]);
-  console.log(`  wrote ${path.relative(process.cwd(), out)}, its still and its half-size copy`);
+  console.log(`  wrote ${path.relative(process.cwd(), out)}, its half-size copy and its still`);
 }
 
 /** What the page looks like when a step fails, so the script can be fixed without seeing the site. */
