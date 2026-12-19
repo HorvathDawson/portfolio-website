@@ -378,25 +378,25 @@
     }
   },
   "minSpeck": 40,
-  "normalEdge": 0.75,
-  "edgeDepth": 90,
+  "normalEdge": 0.6,
+  "edgeDepth": 75,
   "cuts": [
     {
       "group": "body",
       "p0": [
-        718,
-        800
+        650,
+        807
       ],
       "dir": [
-        227,
-        386
+        240,
+        343
       ],
-      "halfThick": 60,
+      "halfThick": 40,
       "along": [
-        45,
-        405
+        70,
+        320
       ],
-      "xMax": 485
+      "xMax": 470
     }
   ]
 }
