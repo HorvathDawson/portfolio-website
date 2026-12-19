@@ -29,11 +29,20 @@ export interface AboutMeContent {
 
 /**
  * Parallax header art: 3000x2000 layers (back to front) with 1500w copies
- * for phones, both written by scripts/make-header-images.py. Desktop
- * (above BREAKPOINTS.tablet) always gets the full art; smaller screens pick
- * by the header's rendered width (3:2, no taller than the viewport).
+ * for smaller screens, both written by scripts/make-header-images.py. Every
+ * screen picks by the header's drawn width (3:2, no taller than the viewport,
+ * at most 3000px) times its pixel density, so a 1x desktop monitor gets the
+ * 1500w art and retina screens and phones the full 3000w.
  */
-export const HEADER_SIZES = '(min-width: 992px) 3000px, min(100vw, 150vh)';
+export const HEADER_SIZES = 'min(100vw, 150vh, 3000px)';
+
+/**
+ * Screens where the header art loads at high priority. On desktop the header is the biggest
+ * thing on screen, so it loads first. On phones the intro text is, so the
+ * art (still preloaded, under the placeholder) waits behind the page's
+ * script and styles instead of competing with them.
+ */
+export const HEADER_HIGH_PRIORITY_MEDIA = '(min-width: 992px)';
 
 export const headerSrcSet = (src: string) =>
   `${src.replace(/\.webp$/, '-1500.webp')} 1500w, ${src} 3000w`;

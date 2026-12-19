@@ -13,6 +13,6 @@ export const Campfire: React.FC<{ logsImage: string }> = ({ logsImage }) => (
       <div className="spark spark-2"></div>
       <div className="spark spark-3"></div>
     </div>
-    <img src={logsImage} alt="Campfire logs" loading="lazy" className="logs-img" />
+    <img src={logsImage} alt="Campfire logs" width={527} height={473} loading="lazy" className="logs-img" />
   </div>
 );

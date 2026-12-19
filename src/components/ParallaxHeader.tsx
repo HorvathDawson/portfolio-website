@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HEADER_SIZES, headerSrcSet, parallaxLayers } from '../data/content';
+import { HEADER_SIZES, HEADER_HIGH_PRIORITY_MEDIA, headerSrcSet, parallaxLayers } from '../data/content';
 import { onScrollMotion } from '../utils/scrollFrame';
 import { Paraglider } from './ideas/Paraglider';
 import { showIdeas } from '../utils/ideas';
@@ -46,6 +46,9 @@ export const ParallaxHeader: React.FC = () => {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [resuming, setResuming] = useState(false);
   const [ideas] = useState(showIdeas);
+  const [fetchPriority] = useState<'high' | 'low'>(() =>
+    window.matchMedia(HEADER_HIGH_PRIORITY_MEDIA).matches ? 'high' : 'low',
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -137,8 +140,10 @@ export const ParallaxHeader: React.FC = () => {
                 src={src}
                 srcSet={headerSrcSet(src)}
                 sizes={HEADER_SIZES}
+                width={3000}
+                height={2000}
                 alt=""
-                fetchPriority="high"
+                fetchPriority={fetchPriority}
               />
             </div>
           ))}

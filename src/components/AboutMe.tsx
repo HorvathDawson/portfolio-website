@@ -40,6 +40,8 @@ export const AboutMe: React.FC<AboutMeProps> = ({ content }) => {
         <img
           src={content.tentImage}
           alt="Tent scene"
+          width={872}
+          height={872}
           loading="lazy"
           className="tent-img"
         />

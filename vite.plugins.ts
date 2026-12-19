@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Plugin } from 'vite'
 import { Marked, type Token } from 'marked'
 import markedKatex from 'marked-katex-extension'
-import { HEADER_SIZES, HEADER_TILE, headerSrcSet, parallaxLayers } from './src/data/content'
+import { HEADER_SIZES, HEADER_TILE, HEADER_HIGH_PRIORITY_MEDIA, headerSrcSet, parallaxLayers } from './src/data/content'
 import {
   GITHUB_URL, HOME_DESCRIPTION, LINKEDIN_URL, PAPR_PATH, RESUME_GENERATOR_PATH, HOME_TITLE, OG_IMAGE, SHARE_DESCRIPTION, SHARE_TITLE, SITE_NAME, SITE_URL, absoluteUrl,
 } from './src/data/site'
@@ -16,7 +16,7 @@ const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /**
- * Preload the parallax header at high priority, but only on the home page
+ * Preload the parallax header (high priority on desktop), but only on the home page
  * (a static <link rel=preload> would also fire, unused, on blog routes).
  * Also flags the home route so index.html's pre-app header frame shows.
  * Injected at the marker, ahead of the stylesheets, so it doesn't wait on CSS.
@@ -28,13 +28,35 @@ export function headerPreload(): Plugin {
   ]
   const script = `if (location.pathname === '/') {
   document.documentElement.dataset.bootRoute = 'home';
+  const fetchPriority = matchMedia(${JSON.stringify(HEADER_HIGH_PRIORITY_MEDIA)}).matches ? 'high' : 'low';
   for (const attrs of ${JSON.stringify(links)}) {
-    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', fetchPriority: 'high' }, attrs));
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', fetchPriority }, attrs));
   }
 }`
   return {
     name: 'header-preload',
     transformIndexHtml: (html) => html.replace('<!-- header-preload -->', `<script>${script}</script>`),
+  }
+}
+
+/**
+ * Preload the self-hosted Space Mono files the first screen needs (latin,
+ * upright 400 and 700), so text paints in its real font without waiting for
+ * the stylesheet to be parsed first. The files are hashed, so the names are
+ * read from the bundle; in dev the marker is just removed.
+ */
+export function fontPreload(): Plugin {
+  const wanted = /space-mono-latin-(400|700)-normal-[^/]*\.woff2$/
+  return {
+    name: 'font-preload',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, ctx) => {
+        const files = Object.keys(ctx.bundle ?? {}).filter((f) => wanted.test(f)).sort()
+        const links = files.map((f) => `<link rel="preload" href="/${f}" as="font" type="font/woff2" crossorigin />`)
+        return html.replace('<!-- font-preload -->', links.join('\n    '))
+      },
+    },
   }
 }
 
