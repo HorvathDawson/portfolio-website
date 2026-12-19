@@ -376,5 +376,8 @@
         }
       }
     }
-  }
+  },
+  "minSpeck": 40,
+  "normalEdge": 0.75,
+  "edgeDepth": 90
 }

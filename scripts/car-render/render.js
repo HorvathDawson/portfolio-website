@@ -84,7 +84,8 @@ function addGroup(name, geom, g) {
   holder.position.copy(centre).negate();
   pivot.add(holder);
   scene.add(pivot);
-  const mesh = new THREE.Mesh(toCreasedNormals(geom, THREE.MathUtils.degToRad(30)), bodyMat);
+  const shaded = toCreasedNormals(geom, THREE.MathUtils.degToRad(30));
+  const mesh = new THREE.Mesh(shaded, bodyMat);
   holder.add(mesh);
   if (g.creases) {
     const edges = new THREE.EdgesGeometry(geom, g.creaseAngle ?? 35);
@@ -207,8 +208,8 @@ const edgeQuad = new THREE.Mesh(
       texel: { value: new THREE.Vector2(1 / W, 1 / H) },
       near: { value: camera.near },
       far: { value: camera.far },
-      edgeDepth: { value: 60 },
-      normalEdge: { value: 0.5 },
+      edgeDepth: { value: cfg.edgeDepth ?? 60 },
+      normalEdge: { value: cfg.normalEdge ?? 0.5 },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
@@ -262,6 +263,43 @@ function lineArt(names) {
   show(null);
   const c = canvas(FW, FH);
   c.ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  return despeckle(c);
+}
+/** Drops specks: connected bits of line smaller than cfg.minSpeck pixels (scan noise, not edges). */
+function despeckle(c) {
+  const min = cfg.minSpeck ?? 0;
+  if (!min) return c;
+  const img = c.ctx.getImageData(0, 0, FW, FH);
+  const d = img.data;
+  const seen = new Uint8Array(FW * FH);
+  const stack = [];
+  const comp = [];
+  for (let p = 0; p < FW * FH; p++) {
+    if (seen[p] || d[p * 4 + 3] < 12) continue;
+    comp.length = 0;
+    stack.push(p);
+    seen[p] = 1;
+    while (stack.length) {
+      const q = stack.pop();
+      comp.push(q);
+      const x = q % FW;
+      const y = (q - x) / FW;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= FW || ny >= FH) continue;
+          const n = ny * FW + nx;
+          if (!seen[n] && d[n * 4 + 3] >= 12) {
+            seen[n] = 1;
+            stack.push(n);
+          }
+        }
+      }
+    }
+    if (comp.length < min) for (const q of comp) d[q * 4 + 3] = 0;
+  }
+  c.ctx.putImageData(img, 0, 0);
   return c;
 }
 function fills(names) {
