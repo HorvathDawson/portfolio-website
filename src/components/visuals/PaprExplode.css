@@ -75,6 +75,14 @@
   .papr-explode-frame {
     transform: translate(-7.6%, 2.2%) scale(1.2);
   }
+
+  /* Only the assembled frame shows here, so fetch just that one cell
+     (30 KB) instead of the whole 6 × 4 sheet. */
+  .papr-explode-sprite {
+    width: 100%;
+    height: 100%;
+    background-image: url('/assets/projects/papr/colored-assembled.webp') !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

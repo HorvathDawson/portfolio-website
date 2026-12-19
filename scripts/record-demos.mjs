@@ -10,6 +10,7 @@
 // public/assets/projects/bc-fishing-regulations/:
 //   desktop-demo.webp, mobile-demo.webp          animated, looping
 //   desktop-demo-still.webp, mobile-demo-still.webp   last frame, for reduced motion
+//   desktop-demo-half.webp, mobile-demo-half.webp     half size, for phones
 //
 // DEMO_DEBUG=1 logs what the page shows once the water's page opens.
 // Environment: DEMO_URL (default https://canifishthis.ca/), DEMO_TABS (tabs of the
@@ -212,10 +213,13 @@ const MAX_SECONDS = 32;
 function encode(video, start, { name, outWidth }) {
   const out = path.join(OUT, `${name}-demo.webp`);
   const still = path.join(OUT, `${name}-demo-still.webp`);
-  const scale = `fps=10,scale=${outWidth}:-2:flags=lanczos`;
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(start), '-t', String(MAX_SECONDS), '-i', video, '-vf', scale, '-c:v', 'libwebp_anim', '-quality', '55', '-compression_level', '6', '-loop', '0', out]);
+  const half = path.join(OUT, `${name}-demo-half.webp`);
+  for (const [file, width] of [[out, outWidth], [half, Math.round(outWidth / 4) * 2]]) {
+    const scale = `fps=10,scale=${width}:-2:flags=lanczos`;
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(start), '-t', String(MAX_SECONDS), '-i', video, '-vf', scale, '-c:v', 'libwebp_anim', '-quality', '55', '-compression_level', '6', '-loop', '0', file]);
+  }
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-sseof', '-0.4', '-i', video, '-vf', `scale=${outWidth}:-2:flags=lanczos`, '-frames:v', '1', '-c:v', 'libwebp', '-quality', '85', still]);
-  console.log(`  wrote ${path.relative(process.cwd(), out)} and its still`);
+  console.log(`  wrote ${path.relative(process.cwd(), out)}, its still and its half-size copy`);
 }
 
 /** What the page looks like when a step fails, so the script can be fixed without seeing the site. */

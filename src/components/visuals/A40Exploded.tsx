@@ -1,6 +1,5 @@
 import React from 'react';
 import colored from '/assets/projects/a40-render/a40-exploded-colored-v3.webp';
-import coloredSmall from '/assets/projects/a40-render/a40-exploded-colored-v3-half.webp';
 import outline from '/assets/projects/a40-render/a40-exploded-outline-v3.webp';
 import meta from './a40-exploded.meta.json';
 import { SpriteGrid } from './SpriteGrid';
@@ -14,7 +13,6 @@ export const A40Exploded: React.FC = () => (
   <SpriteGrid
     outline={outline}
     colored={colored}
-    coloredSmall={coloredSmall}
     meta={meta}
     stillFrame={meta.restFrame}
     label="Austin A40 Devon coming apart into its main parts and going back together"
