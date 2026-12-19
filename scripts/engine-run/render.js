@@ -491,9 +491,9 @@ function gasPose(k, c, cyc, s, puff) {
   const ve = valves['e' + k];
   const flows = [
     { path: [[0, 312], [sgn * 30, 300], [sgn * 58, 284], [v.head.z, v.head.y + 6], [v.head.z + sgn * 2, v.head.y - 30]],
-      open: lift(cyc, E.intake) / E.valveLift, color: C.intake, n: 9, speed: 1 / 50 },
+      open: lift(cyc, E.intake) / E.valveLift, color: C.intake, n: 5 },
     { path: [[ve.head.z - sgn * 10, ve.head.y - 14], [ve.head.z + sgn * 10, ve.head.y + 6], [sgn * 185, 232], [sgn * 225, 228], [sgn * 290, 226]],
-      open: lift(cyc, E.exhaust) / E.valveLift, color: C.exhaust, n: 11, speed: 1 / 44 },
+      open: lift(cyc, E.exhaust) / E.valveLift, color: C.exhaust, n: 6 },
   ];
   for (const f of flows) {
     const len = pathLength(f.path);
@@ -503,7 +503,10 @@ function gasPose(k, c, cyc, s, puff) {
     }
     const on = Math.min(1, 2 * f.open);
     for (let j = 0; j < f.n; j++) {
-      const ph = mod(j / f.n + cyc * f.speed, 1);
+      // move each arrow about a third of the gap to the next one per frame: much more and the
+      // frames alias (like a wagon wheel) and the arrows seem to run backwards
+      const perFrame = 0.36 / f.n;
+      const ph = mod(j / f.n + (cyc / (720 / O.frames)) * perFrame, 1);
       const [z, y] = pathPoint(f.path, ph);
       const [z2, y2] = pathPoint(f.path, Math.min(1, ph + 0.01));
       const [z1, y1] = pathPoint(f.path, Math.max(0, ph - 0.01));
