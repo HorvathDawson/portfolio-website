@@ -14,6 +14,8 @@ interface ArtLayerProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   layer: ArtLayerKind;
   /** Animated WebP with a reduced-motion still (see AnimatedImage). */
   animated?: boolean;
+  /** With `animated`: a `*-half.webp` copy for stacked layouts (see AnimatedImage). */
+  half?: boolean;
 }
 
 const restOpacity: Record<ArtLayerKind, number> = {
@@ -22,10 +24,11 @@ const restOpacity: Record<ArtLayerKind, number> = {
   splash: 0,
 };
 
-export const ArtLayer: React.FC<ArtLayerProps> = ({ layer, animated, alt = '', style, className, ...img }) => {
+export const ArtLayer: React.FC<ArtLayerProps> = ({ layer, animated, half, alt = '', style, className, ...img }) => {
   const Img = animated ? AnimatedImage : 'img';
   return (
     <Img
+      {...(animated && half ? { half } : {})}
       alt={alt}
       className={[`${layer}-layer`, className].filter(Boolean).join(' ')}
       loading="lazy"

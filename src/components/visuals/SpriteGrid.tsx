@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { STACKED_QUERY } from '../../utils/stacked';
 import './SpinningLeg.css';
 
 /** A rendered loop laid out as a grid of frames (see scripts/render-leg-walk.mjs and the A40 render). */
@@ -27,9 +28,6 @@ interface SpriteGridProps {
   label?: string;
 }
 
-/** Stacked layouts show only the colour layer (App.css forces it on below this width). */
-const STACKED_QUERY = '(max-width: 991px)';
-
 /**
  * Plays a frame grid from script, outline and colour layers in step, and
  * downloads only what is shown: side by side, the outline once the card is
@@ -43,6 +41,7 @@ export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, colore
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [near, setNear] = useState(false);
   const [visible, setVisible] = useState(false);
+  // Stacked layouts show only the colour layer (App.css forces it on).
   const [stacked] = useState(() => window.matchMedia(STACKED_QUERY).matches);
   const [wantColour, setWantColour] = useState(stacked);
   const [colourReady, setColourReady] = useState(false);

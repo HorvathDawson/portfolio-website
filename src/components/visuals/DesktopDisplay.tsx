@@ -75,6 +75,7 @@ const Recording: React.FC<{ view: 'desktop' | 'mobile' }> = ({ view }) => (
   // An <img> (rather than a CSS background) so the animation is lazy-loaded
   <AnimatedImage
     src={`${ART}/${view}-demo.webp`}
+    half
     loading="lazy"
     decoding="async"
     style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }}
