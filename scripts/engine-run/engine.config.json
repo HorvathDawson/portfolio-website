@@ -6,13 +6,16 @@
     "width": 824,
     "height": 637,
     "supersample": 2,
-    "frames": 72,
-    "fps": 24
+    "frames": 48,
+    "fps": 16
   },
   "view": {
     "_doc": "pixels per mm, and where the crank centre lands in the frame (matches the line art behind it)",
     "scale": 1.0,
-    "crankPx": [490, 437]
+    "crankPx": [
+      490,
+      437
+    ]
   },
   "engine": {
     "_doc": "XB12: 88.9 mm bore, 96.8 mm stroke, 45 degree V, both rods on one crankpin (fork and blade). Front fires, rear fires 315 degrees later, front again 405 degrees after that.",
@@ -23,8 +26,14 @@
     "crownAtTdc": 254,
     "rearFiresAfter": 315,
     "valveLift": 12.5,
-    "intake": [340, 580],
-    "exhaust": [140, 380],
+    "intake": [
+      340,
+      580
+    ],
+    "exhaust": [
+      140,
+      380
+    ],
     "spark": 700
   },
   "colors": {
@@ -36,6 +45,9 @@
     "flameCore": "#fff6c8",
     "flame": "#f3de40",
     "burn": "#ed601a",
-    "exhaust": "#9b8fae"
+    "exhaust": "#9b8fae",
+    "intakeFlow": "#7fd8ff",
+    "exhaustFlow": "#ff8a5c",
+    "_doc": "intakeFlow / exhaustFlow: the port arrows, in the PAPR airflow colours"
   }
 }

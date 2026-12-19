@@ -1,6 +1,8 @@
 // Renders the Buell card's running-engine section (scripts/engine-run/) to PNG frames.
-//   node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames [--only 0,9,18] [--no-gas]
-// Then scripts/engine-run/encode.py turns the frames into the card's animated WebP (and a GIF).
+//   node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames [--only 0,9,18] [--no-gas] [--full]
+// Writes static.png (the engine parts that never move, drawn once) and frame-NNN.png (the moving
+// parts and gas only); --full instead renders whole frames, for checking. Then
+// scripts/engine-run/encode.py turns them into the card's two layers (and a GIF).
 // Needs Playwright (with its Chromium; CHROMIUM_PATH=/path/to/chrome picks another build) and the packed model in scripts/engine-run/model/.
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -17,7 +19,8 @@ const arg = (name, fallback) => {
 const framesDir = resolve(arg('frames-dir', '/tmp/engine-frames'));
 const config = JSON.parse(await readFile(join(root, 'scripts/engine-run/engine.config.json'), 'utf8'));
 const only = arg('only')?.split(',').map(Number);
-const opts = { noGas: args.includes('--no-gas'), noLift: args.includes('--no-lift') };
+const full = args.includes('--full');
+const opts = { noGas: args.includes('--no-gas'), noLift: args.includes('--no-lift'), layer: full ? 'full' : 'moving' };
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 const server = createServer(async (req, res) => {
@@ -44,6 +47,10 @@ try {
     throw failure ?? e;
   });
   await mkdir(framesDir, { recursive: true });
+  if (!full) {
+    const url = await page.evaluate((o) => window.renderFrame(0, o), { ...opts, layer: 'static' });
+    await writeFile(join(framesDir, 'static.png'), Buffer.from(url.split(',')[1], 'base64'));
+  }
   const frames = only ?? Array.from({ length: config.output.frames }, (_, i) => i);
   for (const i of frames) {
     const url = await page.evaluate(([i, o]) => window.renderFrame(i, o), [i, opts]);

@@ -64,15 +64,21 @@ const maskMats = {
   face: new THREE.MeshBasicMaterial({ color: 0x000000, clippingPlanes: CLIP }),
   whole: new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }),
 };
+// The card stacks two layers: the static engine drawn once, and the moving parts and gas on top.
+// For the moving layer the static metal is drawn depth-only, so it still hides what is behind it.
+const depthMats = {
+  cap: new THREE.MeshBasicMaterial({ side: THREE.BackSide, clippingPlanes: CLIP, colorWrite: false }),
+  face: new THREE.MeshBasicMaterial({ clippingPlanes: CLIP, colorWrite: false }),
+};
 const maskTarget = new THREE.WebGLRenderTarget(W, H, { samples: 0 });
-const swaps = []; // [mesh, normal material, mask material]
+const swaps = []; // [mesh, normal material, mask material, depth-only material or null if it moves]
 
 /** A solid cut by the bore plane: lit surfaces plus flat cut faces. */
 function cutSolid(geometry, moving) {
   const g = new THREE.Group();
   const face = new THREE.Mesh(geometry, moving ? mats.moving : mats.surface);
   const cap = new THREE.Mesh(geometry, moving ? mats.movingCut : mats.cut);
-  swaps.push([face, face.material, maskMats.face], [cap, cap.material, maskMats.cap]);
+  swaps.push([face, face.material, maskMats.face, moving ? null : depthMats.face], [cap, cap.material, maskMats.cap, moving ? null : depthMats.cap]);
   g.add(face, cap);
   return g;
 }
@@ -100,7 +106,7 @@ for (const p of man.parts) {
   else if (p.role === 'pushrod') continue; // on the cam side of the cut
   else {
     obj = new THREE.Mesh(geometry, mats.movingWhole); // rockers: mostly on the cam side, kept whole to show them rock
-    swaps.push([obj, obj.material, maskMats.whole]);
+    swaps.push([obj, obj.material, maskMats.whole, null]);
   }
   scene.add(obj);
   if (p.role !== 'static' && p.role !== 'plug') {
@@ -276,22 +282,51 @@ for (const [k, c] of Object.entries(CYL)) {
   gas[k] = m;
 }
 
-// Port flow and exhaust puffs: soft round sprites just behind the cut, so metal hides them.
-const MAX_P = 260;
+// Port flow, drawn like the PAPR card's airflow: faint guide lines with glowing chevrons running
+// along them. Sprites sit just behind the cut, so the metal mask hides them inside the head.
+const MAX_P = 1600;
 const pGeo = new THREE.BufferGeometry();
 pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_P * 3), 3));
 pGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_P * 4), 4));
 pGeo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(MAX_P), 1));
+pGeo.setAttribute('angle', new THREE.BufferAttribute(new Float32Array(MAX_P), 1));
+pGeo.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(MAX_P), 1));
 const pMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   uniforms: { uScale: { value: O.supersample * V.scale }, uMask: { value: maskTarget.texture }, uRes: { value: new THREE.Vector2(W, H) } },
   vertexShader: /* glsl */ `
-    attribute vec4 color; attribute float size; uniform float uScale; varying vec4 vC;
-    void main() { vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale; }`,
+    attribute vec4 color; attribute float size, angle, kind; uniform float uScale;
+    varying vec4 vC; varying float vA, vK, vS;
+    void main() {
+      vC = color; vA = angle; vK = kind; vS = size;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = size * uScale;
+    }`,
   fragmentShader: /* glsl */ `
-    varying vec4 vC; uniform sampler2D uMask; uniform vec2 uRes;
-    void main() { if (texture2D(uMask, gl_FragCoord.xy / uRes).r > 0.5) discard; float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; gl_FragColor = vec4(vC.rgb, vC.a * smoothstep(1.0, 0.25, d)); }`,
+    varying vec4 vC; varying float vA, vK, vS; uniform sampler2D uMask; uniform vec2 uRes;
+    float edge(vec2 p, vec2 a, vec2 b) { return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length(b - a); }
+    float tri(vec2 p, vec2 a, vec2 b, vec2 c, float aa) {
+      float e = min(min(edge(p, a, b), edge(p, b, c)), edge(p, c, a));
+      return clamp(e / aa + 0.5, 0.0, 1.0);
+    }
+    void main() {
+      if (texture2D(uMask, gl_FragCoord.xy / uRes).r > 0.5) discard;
+      vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);
+      float r = length(q) * 2.0;
+      if (r > 1.0) discard;
+      float a;
+      if (vK < 0.5) a = smoothstep(1.0, 0.25, r); // soft dot (spark glow, guide lines)
+      else {
+        // the PAPR arrowhead (M-5.5,-4 L5,0 L-5.5,4 L-3,0 Z) in a 16-unit sprite, plus its glow
+        vec2 p = mat2(cos(vA), -sin(vA), sin(vA), cos(vA)) * q * 16.0;
+        float aa = 16.0 / (vS * 2.0);
+        float arrow = max(tri(p, vec2(-5.5, -4.0), vec2(5.0, 0.0), vec2(-3.0, 0.0), aa), tri(p, vec2(-3.0, 0.0), vec2(5.0, 0.0), vec2(-5.5, 4.0), aa));
+        float glow = 0.35 * smoothstep(0.75, 0.0, r);
+        a = max(arrow, glow);
+      }
+      gl_FragColor = vec4(vC.rgb, vC.a * a);
+    }`,
 });
 const points = new THREE.Points(pGeo, pMat);
 points.frustumCulled = false;
@@ -317,6 +352,11 @@ function setMatrix(obj, m) {
   obj.traverse((o) => { if (o !== obj) o.matrixWorldNeedsUpdate = true; });
 }
 
+function pathLength(path) {
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+  return total;
+}
 function pathPoint(path, s) {
   const seg = [];
   let total = 0;
@@ -342,10 +382,14 @@ function pose(theta, opts = {}) {
   const pPos = pGeo.attributes.position.array;
   const pCol = pGeo.attributes.color.array;
   const pSize = pGeo.attributes.size.array;
-  const puff = (z, y, col, a, size) => {
+  const pAng = pGeo.attributes.angle.array;
+  const pKind = pGeo.attributes.kind.array;
+  const puff = (z, y, col, a, size, angle = null) => {
     if (pi >= MAX_P || a <= 0.003) return;
     pPos.set([1.2, y, z], pi * 3);
     pCol.set([col.r, col.g, col.b, a], pi * 4);
+    pAng[pi] = angle ?? 0;
+    pKind[pi] = angle === null ? 0 : 1;
     pSize[pi++] = size;
   };
   for (const [k, c] of Object.entries(CYL)) {
@@ -394,12 +438,12 @@ function pose(theta, opts = {}) {
     if (!opts.noGas) gasPose(k, c, cyc, s, puff);
   }
   for (let i = pi; i < MAX_P; i++) pCol[i * 4 + 3] = 0;
-  pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
+  for (const a of Object.values(pGeo.attributes)) a.needsUpdate = true;
   pGeo.setDrawRange(0, MAX_P);
 }
 
 const C = {
-  charge: color(COL.charge), intake: color('#7dd3fc'), smoke: color('#d4cde3'), exhaust: color(COL.exhaust), core: color(COL.flameCore), flame: color(COL.flame), burn: color(COL.burn),
+  charge: color(COL.charge), intake: color(COL.intakeFlow), exhaust: color(COL.exhaustFlow), gasExhaust: color(COL.exhaust), core: color(COL.flameCore), flame: color(COL.flame), burn: color(COL.burn),
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function gasPose(k, c, cyc, s, puff) {
@@ -427,7 +471,7 @@ function gasPose(k, c, cyc, s, puff) {
   if (since <= evc + 20) flameA = 0.92 * (1 - smooth(evo, evc + 10, since));
   u.uFlameR.value = since <= evc + 20 ? 4 + 240 * smooth(0, 70, since) : -60;
   u.uCool.value = smooth(25, 150, since);
-  u.uBurn.value.copy(C.burn).lerp(C.exhaust, smooth(evo - 10, evo + 90, since));
+  u.uBurn.value.copy(C.burn).lerp(C.gasExhaust, smooth(evo - 10, evo + 90, since));
   u.uBaseA.value = chargeA;
   u.uFlameC.value.copy(plugTips[k]);
   u.uFlameA.value = flameA;
@@ -440,31 +484,37 @@ function gasPose(k, c, cyc, s, puff) {
     puff(t.z, t.y, C.core, a, 26);
     puff(t.z, t.y, C.flame, 0.8 * a, 70);
   }
-  // intake stream: from the throttle body (between the heads) down the port, past the valve
-  const lin = lift(cyc, E.intake) / E.valveLift;
+  // intake: from the throttle body (between the heads) down the port and past the valve;
+  // exhaust: out past the valve, through the port and away from the head
   const sgn = c.sign;
   const v = valves['i' + k];
-  const inPath = [[0, 312], [sgn * 30, 300], [sgn * 58, 284], [v.head.z, v.head.y + 6], [v.head.z + sgn * 2, v.head.y - 24]];
-  for (let j = 0; j < 18; j++) {
-    const ph = mod(j / 18 + cyc / 45, 1);
-    const [z, y] = pathPoint(inPath, ph);
-    puff(z, y, C.intake, 0.9 * Math.min(1, 1.6 * lin) * smooth(0, 0.12, ph) * (1 - smooth(0.85, 1, ph)), 15 + 8 * ph);
-  }
-  // exhaust: out past the valve, through the port and away from the head
-  const lex = lift(cyc, E.exhaust) / E.valveLift;
   const ve = valves['e' + k];
-  const exPath = [[ve.head.z - sgn * 10, ve.head.y - 8], [ve.head.z + sgn * 10, ve.head.y + 6], [sgn * 185, 232], [sgn * 225, 226], [sgn * 300, 222]];
-  for (let j = 0; j < 24; j++) {
-    const ph = mod(j / 24 + cyc / 40, 1);
-    const [z, y] = pathPoint(exPath, ph);
-    const hot = C.flame.clone().lerp(C.burn, smooth(0, 0.3, ph)).lerp(C.smoke, smooth(0.3, 0.7, ph));
-    const a = Math.min(1, 1.8 * lex) * (1 - smooth(0.6, 1, ph));
-    puff(z, y + 22 * ph * ph, hot, a, 20 + 50 * ph);
-    puff(z, y + 22 * ph * ph, hot, 0.5 * a, 34 + 70 * ph); // soft halo
+  const flows = [
+    { path: [[0, 312], [sgn * 30, 300], [sgn * 58, 284], [v.head.z, v.head.y + 6], [v.head.z + sgn * 2, v.head.y - 30]],
+      open: lift(cyc, E.intake) / E.valveLift, color: C.intake, n: 9, speed: 1 / 50 },
+    { path: [[ve.head.z - sgn * 10, ve.head.y - 14], [ve.head.z + sgn * 10, ve.head.y + 6], [sgn * 185, 232], [sgn * 225, 228], [sgn * 290, 226]],
+      open: lift(cyc, E.exhaust) / E.valveLift, color: C.exhaust, n: 11, speed: 1 / 44 },
+  ];
+  for (const f of flows) {
+    const len = pathLength(f.path);
+    for (let d = 0; d < len; d += 1.6) { // guide line
+      const [z, y] = pathPoint(f.path, d / len);
+      puff(z, y, f.color, 0.34, 2.8);
+    }
+    const on = Math.min(1, 2 * f.open);
+    for (let j = 0; j < f.n; j++) {
+      const ph = mod(j / f.n + cyc * f.speed, 1);
+      const [z, y] = pathPoint(f.path, ph);
+      const [z2, y2] = pathPoint(f.path, Math.min(1, ph + 0.01));
+      const [z1, y1] = pathPoint(f.path, Math.max(0, ph - 0.01));
+      puff(z, y, f.color, on * smooth(0, 0.06, ph) * (1 - smooth(0.9, 1, ph)), 22, Math.atan2(y2 - y1, z2 - z1));
+    }
   }
 }
 
+/** layer: 'full' (everything), 'static' (the engine that never moves) or 'moving' (the rest). */
 window.renderFrame = (i, opts = {}) => {
+  const layer = opts.layer ?? 'full';
   const theta = (i / O.frames) * 720;
   pose(theta, opts);
   scene.updateMatrixWorld(true);
@@ -475,8 +525,11 @@ window.renderFrame = (i, opts = {}) => {
   renderer.setClearColor(0x000000, 1);
   renderer.clear();
   renderer.render(scene, camera);
-  for (const [m, normal] of swaps) m.material = normal;
-  for (const o of fx) o.visible = true;
+  for (const [m, normal, , depthOnly] of swaps) {
+    m.visible = layer !== 'static' || !!depthOnly;
+    m.material = layer === 'moving' && depthOnly ? depthOnly : normal;
+  }
+  for (const o of fx) o.visible = layer !== 'static';
   renderer.setRenderTarget(null);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
