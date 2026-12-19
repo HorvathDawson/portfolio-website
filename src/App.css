@@ -524,7 +524,10 @@ h1 {
   transform-origin: 50% 100%;
   position: relative;
   z-index: 1;
-  flex: 1 1 auto;
+  /* Basis 0: the art takes whatever width the text leaves. With an auto basis
+     its width depended on its height, which depends on the text, so the grid
+     sized some rows too short and the text spilled out of the card. */
+  flex: 1 1 0;
   min-width: 0;
   transition: opacity 0.5s ease-in-out;
   display: flex;

@@ -1,6 +1,6 @@
 import React from 'react';
-import colored from '/assets/projects/a40-render/a40-exploded-colored-spritesheet.webp';
-import outline from '/assets/projects/a40-render/a40-exploded-outline-spritesheet.webp';
+import colored from '/assets/projects/a40-render/a40-exploded-colored-v2.webp';
+import outline from '/assets/projects/a40-render/a40-exploded-outline-v2.webp';
 import meta from './a40-exploded.meta.json';
 import { SpriteGrid } from './SpriteGrid';
 
