@@ -491,26 +491,29 @@ function gasPose(k, c, cyc, s, puff) {
   const ve = valves['e' + k];
   const flows = [
     { path: [[0, 312], [sgn * 30, 300], [sgn * 58, 284], [v.head.z, v.head.y + 6], [v.head.z + sgn * 2, v.head.y - 30]],
-      open: lift(cyc, E.intake) / E.valveLift, color: C.intake, n: 5 },
+      valve: E.intake, color: C.intake, n: 5 },
     { path: [[ve.head.z - sgn * 10, ve.head.y - 14], [ve.head.z + sgn * 10, ve.head.y + 6], [sgn * 185, 232], [sgn * 225, 228], [sgn * 290, 226]],
-      open: lift(cyc, E.exhaust) / E.valveLift, color: C.exhaust, n: 6 },
+      valve: E.exhaust, color: C.exhaust, n: 6 },
   ];
+  const step = 720 / O.frames; // crank degrees per frame
   for (const f of flows) {
     const len = pathLength(f.path);
     for (let d = 0; d < len; d += 1.6) { // guide line
       const [z, y] = pathPoint(f.path, d / len);
       puff(z, y, f.color, 0.34, 2.8);
     }
-    const on = Math.min(1, 2 * f.open);
+    // Each arrow moves about a third of the gap to the next one per frame: much more and the frames
+    // alias (like a wagon wheel) and the arrows seem to run backwards. An arrow shows only if the
+    // valve was open when it set off, so each opening sends a visible pulse along the port.
+    const perFrame = 0.36 / f.n;
     for (let j = 0; j < f.n; j++) {
-      // move each arrow about a third of the gap to the next one per frame: much more and the
-      // frames alias (like a wagon wheel) and the arrows seem to run backwards
-      const perFrame = 0.36 / f.n;
-      const ph = mod(j / f.n + (cyc / (720 / O.frames)) * perFrame, 1);
+      const ph = mod(j / f.n + (cyc / step) * perFrame, 1);
+      const setOff = cyc - (ph / perFrame) * step;
+      const on = Math.min(1, 2.5 * lift(setOff, f.valve) / E.valveLift);
       const [z, y] = pathPoint(f.path, ph);
       const [z2, y2] = pathPoint(f.path, Math.min(1, ph + 0.01));
       const [z1, y1] = pathPoint(f.path, Math.max(0, ph - 0.01));
-      puff(z, y, f.color, on * smooth(0, 0.06, ph) * (1 - smooth(0.9, 1, ph)), 22, Math.atan2(y2 - y1, z2 - z1));
+      puff(z, y, f.color, on * smooth(0, 0.05, ph) * (1 - smooth(0.88, 1, ph)), 22, Math.atan2(y2 - y1, z2 - z1));
     }
   }
 }
