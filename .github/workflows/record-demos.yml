@@ -59,7 +59,7 @@ jobs:
           name: demo-recordings
           if-no-files-found: ignore
           path: |
-            public/assets/projects/bc-fishing-regulations/*-demo*.webp
+            public/assets/projects/bc-fishing-regulations/*-demo*
             record-demos-debug/
 
       - name: Commit

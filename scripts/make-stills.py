@@ -1,7 +1,9 @@
 """Write a static `*-still.webp` (its first frame) next to each animated WebP.
 
 The site swaps these in (via <picture>) when the visitor prefers reduced
-motion. Re-run after adding or replacing an animation:
+motion. Screen recordings are MP4s (LoopVideo) whose `*-still.webp` sits
+beside them; scripts/record-demos.mjs writes the Can I Fish This? ones.
+Re-run after adding or replacing an animated WebP:
 
     python3 scripts/make-stills.py
 """
@@ -11,13 +13,9 @@ from PIL import Image
 
 ASSETS = Path(__file__).resolve().parent.parent / "public" / "assets"
 
-# Animations whose stills come from elsewhere (scripts/record-demos.mjs writes its own).
-SKIP = {"desktop-demo.webp", "mobile-demo.webp"}
-
-
 def main() -> None:
     for path in sorted(ASSETS.rglob("*.webp")):
-        if path.stem.endswith("-still") or path.name in SKIP:
+        if path.stem.endswith("-still"):
             continue
         with Image.open(path) as im:
             if getattr(im, "n_frames", 1) < 2:

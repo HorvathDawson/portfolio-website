@@ -1,5 +1,5 @@
 import React, { useCallback, useRef } from 'react';
-import { AnimatedImage } from './AnimatedImage';
+import { LoopVideo } from './LoopVideo';
 import { ArtLayer } from './ArtLayer';
 import { useContainFit } from '../../utils/useContainFit';
 
@@ -70,13 +70,12 @@ const PHONE_CLIP = clipPolygon(inset(PHONE_OPENING, 0.012, 0.005), PHONE_WIDTH /
  * A screen recording of canifishthis.ca (scripts/record-demos.mjs), filling a
  * warped screen. It's shown whole (never cropped, which would cut off the
  * site's side panel); the recordings are made in the screens' proportions.
+ * Phones get the half-size copies: these screens are drawn small there.
  */
 const Recording: React.FC<{ view: 'desktop' | 'mobile' }> = ({ view }) => (
-  // An <img> (rather than a CSS background) so the animation is lazy-loaded
-  <AnimatedImage
-    src={`${ART}/${view}-demo.webp`}
-    loading="lazy"
-    decoding="async"
+  <LoopVideo
+    src={`${ART}/${view}-demo.mp4`}
+    half
     style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }}
   />
 );

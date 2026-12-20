@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { STACKED_QUERY } from '../../utils/stacked';
 import './SpinningLeg.css';
 
 /** A rendered loop laid out as a grid of frames (see scripts/render-leg-walk.mjs and the A40 render). */
@@ -18,8 +19,6 @@ interface SpriteGridProps {
   outline: string;
   /** Colour sheet, cross-faded in on hover. */
   colored: string;
-  /** Half-size colour sheet for stacked (phone and tablet) layouts. */
-  coloredSmall?: string;
   meta: SpriteGridMeta;
   /** The frame held with reduced motion. */
   stillFrame: number;
@@ -27,26 +26,23 @@ interface SpriteGridProps {
   label?: string;
 }
 
-/** Stacked layouts show only the colour layer (App.css forces it on below this width). */
-const STACKED_QUERY = '(max-width: 991px)';
-
 /**
  * Plays a frame grid from script, outline and colour layers in step, and
  * downloads only what is shown: side by side, the outline once the card is
  * near the viewport and the colour sheet on the card's first hover; stacked,
- * only the colour sheet (the half-size one when given). Playback pauses while
- * the card is off screen.
+ * only the colour sheet (at full size: half-size sheets looked soft on phones).
+ * Playback pauses while the card is off screen.
  */
-export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, coloredSmall, meta, stillFrame, label }) => {
+export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, meta, stillFrame, label }) => {
   const { frames, cols, rows, fps, frameWidth, frameHeight, sequence } = meta;
   const boxRef = useRef<HTMLDivElement>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [near, setNear] = useState(false);
   const [visible, setVisible] = useState(false);
+  // Stacked layouts show only the colour layer (App.css forces it on).
   const [stacked] = useState(() => window.matchMedia(STACKED_QUERY).matches);
   const [wantColour, setWantColour] = useState(stacked);
   const [colourReady, setColourReady] = useState(false);
-  const colourSrc = stacked && coloredSmall ? coloredSmall : colored;
   const steps = sequence?.length ?? frames;
 
   // Side by side: ask for the colour sheet when the card is first hovered
@@ -67,8 +63,8 @@ export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, colore
     if (!near || !wantColour || colourReady) return;
     const img = new Image();
     img.onload = () => setColourReady(true);
-    img.src = colourSrc;
-  }, [near, wantColour, colourReady, colourSrc]);
+    img.src = colored;
+  }, [near, wantColour, colourReady, colored]);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -136,7 +132,7 @@ export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, colore
           <div
             ref={(el) => { layerRefs.current[1] = el; }}
             className="leg-grid-layer foreground-layer"
-            style={{ ...layer(colourSrc, colourReady), opacity: 0, zIndex: 2, pointerEvents: 'none' }}
+            style={{ ...layer(colored, colourReady), opacity: 0, zIndex: 2, pointerEvents: 'none' }}
           />
         </div>
       </div>

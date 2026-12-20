@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { ArtLayer } from './ArtLayer';
+import { LoopVideo } from './LoopVideo';
 import { useContainFit } from '../../utils/useContainFit';
 import { lidTransform } from './laptopLid';
 import './LaptopWithScreen.css';
@@ -77,12 +78,10 @@ export const LaptopWithScreen: React.FC = () => {
             <div className="laptop-lid-front">
               <ArtLayer layer="foreground" src={`${ART}/computer-colored.svg`} style={{ zIndex: 3 }} />
               <ArtLayer layer="background" src={`${ART}/computer-outline.svg`} style={{ zIndex: 1 }} />
-              <ArtLayer
-                layer="splash"
-                className="computer-screen"
-                src={`${ART}/simulation-demo.webp`}
-                animated
-                style={{ top: '10%', left: '4%', width: '92%', height: '84%', objectFit: 'cover', objectPosition: 'center', zIndex: 6 }}
+              <LoopVideo
+                className="splash-layer computer-screen"
+                src={`${ART}/simulation-demo.mp4`}
+                style={{ position: 'absolute', opacity: 0, top: '10%', left: '4%', width: '92%', height: '84%', objectFit: 'cover', objectPosition: 'center', zIndex: 6 }}
               />
             </div>
             {/* Back of the lid, seen while it is closed or nearly so */}
