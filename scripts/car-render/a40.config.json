@@ -1,5 +1,5 @@
 {
-  "dir": "scripts/car-render/model",
+  "dir": "scripts/car-render/model-qem",
   "groundZ": -200,
   "midY": 1320,
   "frameWidth": 640,
@@ -34,7 +34,8 @@
         0,
         900,
         0
-      ]
+      ],
+      "scan": true
     },
     {
       "name": "engine",
@@ -43,7 +44,8 @@
         250,
         500,
         0
-      ]
+      ],
+      "scan": true
     },
     {
       "name": "enginebrep",
@@ -149,6 +151,22 @@
       "distance": 7500,
       "targetY": 450,
       "margin": 0.09
+    },
+    "high34": {
+      "yaw": 40,
+      "pitch": 28,
+      "fov": 28,
+      "distance": 10000,
+      "targetY": 400,
+      "margin": 0.06
+    },
+    "threequarterRight": {
+      "yaw": 142,
+      "pitch": 12,
+      "fov": 28,
+      "distance": 10000,
+      "targetY": 500,
+      "margin": 0.09
     }
   },
   "style": {
@@ -169,6 +187,219 @@
       "halfWidth": 190,
       "radius": 335,
       "dz": 109
+    }
+  ],
+  "explodes": {
+    "lift": {
+      "parts": {
+        "body": {
+          "at": [
+            0,
+            0.4
+          ],
+          "move": [
+            0,
+            1100,
+            0
+          ]
+        },
+        "enginebrep": {
+          "at": [
+            0.35,
+            0.7
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        },
+        "steering": {
+          "at": [
+            0.35,
+            0.7
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        },
+        "wheels": {
+          "at": [
+            0.65,
+            1
+          ],
+          "move": [
+            0,
+            0,
+            550
+          ]
+        },
+        "engine": {
+          "at": [
+            0.35,
+            0.7
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        }
+      }
+    },
+    "layers": {
+      "parts": {
+        "body": {
+          "at": [
+            0,
+            0.5
+          ],
+          "move": [
+            0,
+            1300,
+            0
+          ]
+        },
+        "enginebrep": {
+          "at": [
+            0.4,
+            0.9
+          ],
+          "move": [
+            0,
+            650,
+            0
+          ]
+        },
+        "engine": {
+          "at": [
+            0.4,
+            0.9
+          ],
+          "move": [
+            0,
+            650,
+            0
+          ]
+        },
+        "steering": {
+          "at": [
+            0.4,
+            0.9
+          ],
+          "move": [
+            0,
+            650,
+            0
+          ]
+        }
+      }
+    },
+    "spread": {
+      "parts": {
+        "body": {
+          "at": [
+            0,
+            0.5
+          ],
+          "move": [
+            0,
+            1100,
+            0
+          ]
+        },
+        "enginebrep": {
+          "at": [
+            0.25,
+            0.75
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        },
+        "steering": {
+          "at": [
+            0.25,
+            0.75
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        },
+        "wheels": {
+          "at": [
+            0.5,
+            1
+          ],
+          "move": [
+            0,
+            0,
+            650
+          ]
+        },
+        "front": {
+          "at": [
+            0.5,
+            1
+          ],
+          "move": [
+            350,
+            0,
+            0
+          ]
+        },
+        "rear": {
+          "at": [
+            0.5,
+            1
+          ],
+          "move": [
+            -350,
+            0,
+            0
+          ]
+        },
+        "engine": {
+          "at": [
+            0.25,
+            0.75
+          ],
+          "move": [
+            0,
+            550,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "minSpeck": 60,
+  "normalEdge": 0.6,
+  "edgeDepth": 75,
+  "cuts": [
+    {
+      "group": "body",
+      "p0": [
+        650,
+        807
+      ],
+      "dir": [
+        240,
+        343
+      ],
+      "halfThick": 40,
+      "along": [
+        50,
+        350
+      ],
+      "xMax": 500,
+      "round": 5
     }
   ]
 }

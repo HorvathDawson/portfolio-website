@@ -4,14 +4,16 @@
 
 Writes:
   public/assets/header/layer-N-1500.webp   half-size layers for phones (srcset)
-  src/assets/header-placeholder.webp       blurred 600x400 composite, inlined
-                                           into the CSS as the loading backdrop
+  src/assets/header-placeholder.webp       blurred 300x200 composite with a
+                                           transparent sky, inlined into the CSS
+                                           as the backdrop while layers decode
   public/assets/og/home.jpg                1200x630 link-preview image
 
 Re-run after changing any header layer.
 """
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +33,28 @@ def composite(size: tuple[int, int]) -> Image.Image:
     return scene.convert("RGB")
 
 
+def placeholder(size: tuple[int, int], blur: float) -> Image.Image:
+    """The layers blurred, over a transparent sky so the live sky (and its
+    day/night colour) shows through. The alpha is shrunk before blurring so
+    the soft edge stays inside the sharp silhouettes when both are drawn."""
+    scene = Image.new("RGBA", size, (0, 0, 0, 0))
+    for path in layers():
+        with Image.open(path) as im:
+            scene.alpha_composite(im.convert("RGBA").resize(size, Image.LANCZOS))
+    rgba = np.asarray(scene, dtype=np.float32) / 255
+    alpha = Image.fromarray((rgba[..., 3] * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))
+    a = np.asarray(alpha, dtype=np.float32) / 255
+    # Blur premultiplied colour so transparent pixels don't darken the edges.
+    def gauss(ch: np.ndarray) -> np.ndarray:
+        im = Image.fromarray((ch * 255).round().astype(np.uint8))
+        return np.asarray(im.filter(ImageFilter.GaussianBlur(blur)), dtype=np.float32) / 255
+    pre = [gauss(rgba[..., c] * a) for c in range(3)]
+    ab = gauss(a)
+    rgb = np.stack([c / np.maximum(ab, 1e-4) for c in pre], -1)
+    out = np.dstack([np.clip(rgb, 0, 1), ab]) * 255
+    return Image.fromarray(out.round().astype(np.uint8), "RGBA")
+
+
 def report(path: Path) -> None:
     print(f"{path.relative_to(ROOT)}  {path.stat().st_size // 1024} KB")
 
@@ -45,10 +69,9 @@ def main() -> None:
             half.save(out, "WEBP", quality=80, alpha_quality=70, method=6)
             report(out)
 
-    placeholder = composite((600, 400)).filter(ImageFilter.GaussianBlur(3))
     out = ROOT / "src" / "assets" / "header-placeholder.webp"
     out.parent.mkdir(exist_ok=True)
-    placeholder.save(out, "WEBP", quality=60, method=6)
+    placeholder((300, 200), 1.5).save(out, "WEBP", quality=60, alpha_quality=50, method=6)
     report(out)
 
     # 3:2 scene at 1200 wide is 800 tall; trim to 630, mostly from the dark

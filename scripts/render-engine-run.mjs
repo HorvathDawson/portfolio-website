@@ -1,5 +1,5 @@
 // Renders the Buell card's running-engine section (scripts/engine-run/) to PNG frames.
-//   node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames [--only 0,9,18] [--no-gas] [--full]
+//   node scripts/render-engine-run.mjs --frames-dir /tmp/engine-frames [--only 0,9,18] [--no-gas] [--full] [--explode]
 // Writes static.png (the engine parts that never move, drawn once) and frame-NNN.png (the moving
 // parts and gas only); --full instead renders whole frames, for checking. Then
 // scripts/engine-run/encode.py turns them into the card's two layers (and a GIF).
@@ -20,6 +20,7 @@ const framesDir = resolve(arg('frames-dir', '/tmp/engine-frames'));
 const config = JSON.parse(await readFile(join(root, 'scripts/engine-run/engine.config.json'), 'utf8'));
 const only = arg('only')?.split(',').map(Number);
 const full = args.includes('--full');
+const explode = args.includes('--explode');
 const opts = { noGas: args.includes('--no-gas'), noLift: args.includes('--no-lift'), layer: full ? 'full' : 'moving' };
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
@@ -47,17 +48,29 @@ try {
     throw failure ?? e;
   });
   await mkdir(framesDir, { recursive: true });
-  if (!full) {
+  if (explode) {
+    // coming apart, apart (i = 0) to assembled (i = n - 1), eased
+    const { frames: n } = config.explode;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const e = 1 - t * t * (3 - 2 * t);
+      const url = await page.evaluate(([o]) => window.renderFrame(0, o), [{ layer: 'full', noGas: true, noLift: true, explode: e }]);
+      await writeFile(join(framesDir, `explode-${String(i).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1], 'base64'));
+      process.stdout.write(`${i} `);
+    }
+    console.log(`\n${n} coming-apart frames in ${framesDir}`);
+  }
+  if (!full && !explode) {
     const url = await page.evaluate((o) => window.renderFrame(0, o), { ...opts, layer: 'static' });
     await writeFile(join(framesDir, 'static.png'), Buffer.from(url.split(',')[1], 'base64'));
   }
-  const frames = only ?? Array.from({ length: config.output.frames }, (_, i) => i);
+  const frames = explode ? [] : only ?? Array.from({ length: config.output.frames }, (_, i) => i);
   for (const i of frames) {
     const url = await page.evaluate(([i, o]) => window.renderFrame(i, o), [i, opts]);
     await writeFile(join(framesDir, `frame-${String(i).padStart(3, '0')}.png`), Buffer.from(url.split(',')[1], 'base64'));
     process.stdout.write(`${i} `);
   }
-  console.log(`\n${frames.length} frames in ${framesDir}`);
+  if (frames.length) console.log(`\n${frames.length} frames in ${framesDir}`);
 } finally {
   await browser.close();
   server.close();

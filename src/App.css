@@ -1,3 +1,10 @@
+/* Space Mono, served from this site (no Google Fonts round trips); the two
+   upright weights are preloaded by vite.plugins.ts fontPreload(). */
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+@import '@fontsource/space-mono/400-italic.css';
+@import '@fontsource/space-mono/700-italic.css';
+
 /* Document base. The root background is the canvas colour, seen when the
    page overscrolls and, in Safari, in strips not yet drawn during a fast
    scroll; body and the page layers paint over it. It is the site's dark blue
@@ -109,11 +116,17 @@ button:focus {
 
 /* ---- Parallax header ----
    A 3:2 frame as wide as the page but no taller than the viewport and no
-   wider than the 3000px art. It shows a blurred placeholder of the scene
-   until every layer has decoded, then the layers fade in together
-   (.is-revealed) as the placeholder fades out (.is-complete). If decoding
-   is slow the layers are revealed early over the placeholder. index.html
-   renders the same empty frame so the placeholder is there on first paint. */
+   wider than the 3000px art. Bottom to top it holds the sky, a blurred
+   placeholder of the scene with a see-through sky (::after), then the
+   layers. The layers fade in as one group once every layer has decoded
+   (.is-revealed), so overlapping layers never turn see-through mid-fade;
+   the placeholder fades out only after that (.is-complete). If decoding
+   is slow the layers are revealed early over the placeholder.
+   .is-resuming shows the placeholder again, without a fade, while the tab
+   is hidden and until the layers are redrawn on return: browsers drop big
+   decoded images in background tabs, and the bare sky flashed through
+   while they were decoded again. index.html renders the same empty frame
+   so the sky and placeholder are there on first paint. */
 .parallax-header {
   position: relative;
   width: 100%;
@@ -126,33 +139,49 @@ button:focus {
 
 .parallax-frame {
   position: relative;
+  isolation: isolate;
   width: min(100%, 150vh, 3000px);
   aspect-ratio: 3 / 2;
+  /* The daytime sky, until the sky layer is drawn. */
+  background-color: var(--warm-white);
 }
 
 .parallax-frame::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 1;
+  pointer-events: none;
   background: url("./assets/header-placeholder.webp") center / 100% 100% no-repeat;
-  transition: opacity 0.5s ease;
 }
 
 .parallax-frame.is-complete::after {
   opacity: 0;
+  transition: opacity 0.4s ease 0.5s;
+}
+
+.parallax-frame.is-complete.is-resuming::after {
+  opacity: 1;
+  transition: none;
+}
+
+.parallax-layers {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.parallax-frame.is-revealed .parallax-layers {
+  opacity: 1;
 }
 
 .parallax-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.5s ease;
-}
-
-.parallax-frame.is-revealed .parallax-layer {
-  opacity: 1;
 }
 
 .parallax-layer img {
@@ -176,7 +205,7 @@ button:focus {
 .parallax-sky {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   background-color: var(--warm-white);
 }
 

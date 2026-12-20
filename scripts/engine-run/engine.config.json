@@ -10,12 +10,13 @@
     "fps": 16
   },
   "view": {
-    "_doc": "pixels per mm, and where the crank centre lands in the frame (matches the line art behind it)",
+    "_doc": "pixels per mm, where the crank centre lands in the frame, and the zoom about it (one zoom for every layer, so the engine never changes size)",
     "scale": 1.0,
     "crankPx": [
       490,
       437
-    ]
+    ],
+    "zoom": 0.82
   },
   "engine": {
     "_doc": "XB12: 88.9 mm bore, 96.8 mm stroke, 45 degree V, both rods on one crankpin (fork and blade). Front fires, rear fires 315 degrees later, front again 405 degrees after that.",
@@ -34,7 +35,8 @@
       140,
       380
     ],
-    "spark": 700
+    "spark": 700,
+    "explodeStep": 32
   },
   "colors": {
     "cut": "#f6f3ff",
@@ -49,5 +51,9 @@
     "intakeFlow": "#7fd8ff",
     "exhaustFlow": "#ff8a5c",
     "_doc": "intakeFlow / exhaustFlow: the port arrows, in the PAPR airflow colours"
+  },
+  "explode": {
+    "_doc": "Coming-apart sprite: frames from apart to assembled.",
+    "frames": 12
   }
 }

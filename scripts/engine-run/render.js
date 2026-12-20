@@ -97,6 +97,21 @@ const valves = Object.fromEntries(man.parts.filter((p) => p.valve).map((p) => [p
 const plugTips = Object.fromEntries(man.parts.filter((p) => p.plug).map((p) => [p.plug, new THREE.Vector3(...p.tip)]));
 const shapes = man.parts.find((p) => p.shapes).shapes;
 const movers = []; // { obj, key, role, part }
+// Coming apart: how many steps each part lifts off along its own bore (0 stays with the case).
+const LEVELS = [
+  [4, /Rocker Box Cover Front|Rocker Box Cover Screw|Gasket Rocker Cover Screw|Rocker Cover Gasket|PCV Valve/],
+  [3, /Rocker Cover Inner|Rocker Box Bolt|Rocker Box Rocker Arm Fastener|Rocker Box Screw|Rocker Box Cover To Cylinder Head Gasket|Rocker Arm/],
+  [2, /Cylinder Head|Exhaust|Header Nut|Intake|Bolt Hex Head|Upper Push Rod Cover|Spark Plug|Valve|Collar|Keeper/],
+  [1, /Cylinder with Dowels|Cylinder Base Gasket|Pushrod Cover/],
+];
+const exploders = []; // static parts: { obj, level, axis }
+function explodeInfo(p, geometry) {
+  const text = `${p.path ?? ''} ${p.name ?? ''}`;
+  const level = (LEVELS.find(([, re]) => re.test(text)) ?? [0])[0];
+  geometry.computeBoundingBox();
+  const z = (geometry.boundingBox.min.z + geometry.boundingBox.max.z) / 2;
+  return { level, axis: z >= 0 ? CYL.F.axis : CYL.R.axis };
+}
 for (const p of man.parts) {
   if (!p.role) continue;
   const geometry = cadGeometry(p);
@@ -109,11 +124,13 @@ for (const p of man.parts) {
     swaps.push([obj, obj.material, maskMats.whole, null]);
   }
   scene.add(obj);
+  const ex = explodeInfo(p, geometry);
   if (p.role !== 'static' && p.role !== 'plug') {
     obj.matrixAutoUpdate = false;
     obj.traverse((o) => (o.matrixAutoUpdate = false));
+    obj.userData.explode = ex;
     movers.push({ obj, part: p });
-  }
+  } else exploders.push({ obj, ...ex });
 }
 
 // ---------------------------------------------------------------- modelled bottom end
@@ -346,7 +363,13 @@ function rockerAngle(v, pivot, l) {
   const lever = new THREE.Vector3(0, -r.z, r.y).dot(v.dir);
   return l / lever;
 }
+let explodeDistance = 0; // mm per level, for the pose being drawn
 function setMatrix(obj, m) {
+  const ex = obj.userData.explode;
+  if (ex && ex.level && explodeDistance) {
+    const d = ex.axis.clone().multiplyScalar(ex.level * explodeDistance);
+    m = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z).multiply(m);
+  }
   obj.matrix.copy(m);
   obj.matrixWorldNeedsUpdate = true;
   obj.traverse((o) => { if (o !== obj) o.matrixWorldNeedsUpdate = true; });
@@ -374,6 +397,9 @@ function pathPoint(path, s) {
 
 const state = window.__state = {};
 function pose(theta, opts = {}) {
+  // coming apart: 0 = assembled, 1 = fully apart
+  explodeDistance = E.explodeStep * (opts.explode ?? 0);
+  for (const { obj, level, axis } of exploders) obj.position.copy(axis).multiplyScalar(level * explodeDistance);
   // crank
   const beta = HALF + theta * DEG;
   crank.rotation.x = beta;
@@ -522,6 +548,14 @@ function gasPose(k, c, cyc, s, puff) {
 window.renderFrame = (i, opts = {}) => {
   const layer = opts.layer ?? 'full';
   const theta = (i / O.frames) * 720;
+  // zoom about the crank: one zoom for every layer, so the engine never changes size
+  const z = opts.zoom ?? V.zoom ?? 1;
+  camera.left = CR.z - V.crankPx[0] / (V.scale * z);
+  camera.right = camera.left + O.width / (V.scale * z);
+  camera.top = CR.y + V.crankPx[1] / (V.scale * z);
+  camera.bottom = camera.top - O.height / (V.scale * z);
+  camera.updateProjectionMatrix();
+  pMat.uniforms.uScale.value = O.supersample * V.scale * z;
   pose(theta, opts);
   scene.updateMatrixWorld(true);
   const fx = [points, ...Object.values(gas)];

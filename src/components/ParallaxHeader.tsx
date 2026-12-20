@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HEADER_SIZES, headerSrcSet, parallaxLayers } from '../data/content';
+import { HEADER_SIZES, HEADER_HIGH_PRIORITY_MEDIA, headerSrcSet, parallaxLayers } from '../data/content';
 import { onScrollMotion } from '../utils/scrollFrame';
 import { Paraglider } from './ideas/Paraglider';
 import { showIdeas } from '../utils/ideas';
@@ -18,13 +18,23 @@ const layerSpeeds = parallaxLayers.map((_, index) => speedAt(index));
 /** The paraglider (?ideas) flies between layers 0 (the clouds) and 1 (the big mountain). */
 const GLIDER_DEPTH = 0.5;
 
+/** Longest the placeholder stays up after the tab comes back. */
+const RESUME_TIMEOUT_MS = 1500;
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
 /*
  * The frame is sized by CSS (3:2, see .parallax-frame) and shows a blurred
- * placeholder of the whole scene until every layer has decoded; then the
- * layers fade in together. If that takes too long the layers are revealed
- * early, still over the placeholder, so missing layers never leave a hole.
- * index.html renders the same empty frame before the app loads, so the
- * placeholder is on screen from the first paint.
+ * placeholder of the scene over the sky until every layer has decoded; then
+ * the layers fade in as one group. If that takes too long the layers are
+ * revealed early, still over the placeholder, so missing layers never leave
+ * a hole. index.html renders the same empty frame before the app loads, so
+ * the placeholder is on screen from the first paint.
+ *
+ * Browsers drop large decoded images from background tabs, so on return the
+ * layers can be blank for a few frames while they decode again. The
+ * placeholder is put back while the tab is hidden and fades out once the
+ * layers have decoded again (.is-resuming).
  */
 type LoadState = 'loading' | 'revealed' | 'complete';
 
@@ -34,7 +44,11 @@ export const ParallaxHeader: React.FC = () => {
   const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
   const gliderRef = useRef<HTMLDivElement>(null);
   const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [resuming, setResuming] = useState(false);
   const [ideas] = useState(showIdeas);
+  const [fetchPriority] = useState<'high' | 'low'>(() =>
+    window.matchMedia(HEADER_HIGH_PRIORITY_MEDIA).matches ? 'high' : 'low',
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +64,27 @@ export const ParallaxHeader: React.FC = () => {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let generation = 0;
+    const onVisibility = () => {
+      const run = ++generation;
+      if (document.visibilityState === 'hidden') {
+        setResuming(true);
+        return;
+      }
+      const decoded = Promise.all(imgRefs.current.map((img) => img?.decode().catch(() => {})));
+      const timeout = new Promise((resolve) => setTimeout(resolve, RESUME_TIMEOUT_MS));
+      Promise.race([decoded.then(nextFrame), timeout]).then(() => {
+        if (run === generation) setResuming(false);
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      generation++;
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -82,38 +117,43 @@ export const ParallaxHeader: React.FC = () => {
           'parallax-frame',
           loadState !== 'loading' && 'is-revealed',
           loadState === 'complete' && 'is-complete',
+          resuming && 'is-resuming',
         ].filter(Boolean).join(' ')}
       >
         {/* Sky layer: day/night colour cycle (see .parallax-sky in App.css) */}
         <div className="parallax-sky" />
 
-        {parallaxLayers.map((src, index) => (
-          <div
-            key={src}
-            ref={(el) => {
-              layerRefs.current[index] = el;
-            }}
-            className="parallax-layer"
-            style={{ zIndex: index * 10, willChange: layerSpeeds[index] ? 'transform' : undefined }}
-          >
-            <img
+        <div className="parallax-layers">
+          {parallaxLayers.map((src, index) => (
+            <div
+              key={src}
               ref={(el) => {
-                imgRefs.current[index] = el;
+                layerRefs.current[index] = el;
               }}
-              src={src}
-              srcSet={headerSrcSet(src)}
-              sizes={HEADER_SIZES}
-              alt=""
-              fetchPriority="high"
-            />
-          </div>
-        ))}
+              className="parallax-layer"
+              style={{ zIndex: index * 10, willChange: layerSpeeds[index] ? 'transform' : undefined }}
+            >
+              <img
+                ref={(el) => {
+                  imgRefs.current[index] = el;
+                }}
+                src={src}
+                srcSet={headerSrcSet(src)}
+                sizes={HEADER_SIZES}
+                width={3000}
+                height={2000}
+                alt=""
+                fetchPriority={fetchPriority}
+              />
+            </div>
+          ))}
 
-        {ideas && (
-          <div ref={gliderRef} className="parallax-layer" style={{ zIndex: GLIDER_DEPTH * 10, willChange: 'transform' }}>
-            <Paraglider />
-          </div>
-        )}
+          {ideas && (
+            <div ref={gliderRef} className="parallax-layer" style={{ zIndex: GLIDER_DEPTH * 10, willChange: 'transform' }}>
+              <Paraglider />
+            </div>
+          )}
+        </div>
       </div>
       <span className="sr-only" role="status" aria-live="polite">
         {loadState === 'complete' ? 'Content loaded' : 'Loading portfolio…'}

@@ -1,0 +1,16 @@
+# Dawson Horvath
+
+> Engineering portfolio of Dawson Horvath (University of British Columbia): robotics, software, self-driving cars and DIY fabrication. The home page is a single page of project cards; each project links out to its own site or page.
+
+## Projects
+
+- [Can I Fish This?](https://canifishthis.ca): BC's freshwater fishing regulations on a map, with search across nearly 20,000 waters and live water conditions.
+- [OpenSim2Real](https://opensim2real.github.io/os2r-superbuild/docs/index.html): an open-source, inexpensive platform for Sim2Real robotics research.
+- [The Garage](https://dawsonhorvath.com/garage): build and maintenance logs for a 1950 Austin A40 Devon restomod and an Autozam AZ-1.
+- [DIY PAPR](https://dawsonhorvath.com/papr/): a 3D-printed powered air-purifying respirator with ESP32-S3 firmware and a Web Bluetooth phone app.
+
+## About
+
+- [Resume](https://dawsonhorvath.com/resume-generator/?resume=dawson&mode=view)
+- [GitHub](https://github.com/HorvathDawson)
+- [LinkedIn](https://www.linkedin.com/in/horvathdawson/)
