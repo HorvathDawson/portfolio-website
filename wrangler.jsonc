@@ -20,7 +20,7 @@
   // from its own repo (github.com/HorvathDawson/resume-generator).
   // dawsonhorvath.com/papr/ is the papr Worker, from github.com/HorvathDawson/papr.
   // dawsonhorvath.com/garage/ is the garage Worker, from github.com/HorvathDawson/garage (private).
-  // dawsonhorvath.com/hardpoint/ is the hardpoint Worker, from github.com/HorvathDawson/suspension-analyzer (private).
+  // dawsonhorvath.com/hardpoint/ is the hardpoint Worker, from github.com/HorvathDawson/Hardpoint (private).
   "services": [
     { "binding": "RESUME_GENERATOR", "service": "resume-generator" },
     { "binding": "PAPR", "service": "papr" },

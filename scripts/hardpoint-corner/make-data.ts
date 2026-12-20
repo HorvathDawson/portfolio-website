@@ -3,7 +3,7 @@
  * solved by Hardpoint's engine over one loop of heave and steer (x outboard, y up, z rearward,
  * inches). The card interpolates between the samples.
  *
- * Run from a checkout of the Hardpoint repo (github.com/HorvathDawson/suspension-analyzer):
+ * Run from a checkout of the Hardpoint repo (github.com/HorvathDawson/Hardpoint):
  *   cd <hardpoint>/packages/core && npx tsx <portfolio>/scripts/hardpoint-corner/make-data.ts <portfolio>/src/components/visuals/hardpoint-corner.json
  */
 // The engine is imported at run time from another repo, so its results are untyped here.
