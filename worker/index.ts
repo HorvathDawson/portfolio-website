@@ -1,11 +1,11 @@
 /**
  * Site Worker. Static files are served from dist/ without reaching this code
  * (see run_worker_first in wrangler.jsonc); it only handles /api/*,
- * /resume-generator/*, /papr/* and /garage/*.
+ * /resume-generator/*, /papr/*, /garage/* and /hardpoint/*.
  *
- * /resume-generator/*, /papr/* and /garage/*: forwarded to those projects'
- * Workers (each with its own repo and deploy) over the RESUME_GENERATOR, PAPR
- * and GARAGE service bindings.
+ * /resume-generator/*, /papr/*, /garage/* and /hardpoint/*: forwarded to those
+ * projects' Workers (each with its own repo and deploy) over the
+ * RESUME_GENERATOR, PAPR, GARAGE and HARDPOINT service bindings.
  *
  * POST /api/contact: checks the Cloudflare Turnstile token, then emails the
  * message through Email Routing.
@@ -115,6 +115,7 @@ const SUB_APPS = [
   { path: '/resume-generator', binding: 'RESUME_GENERATOR', name: 'The resume generator' },
   { path: '/papr', binding: 'PAPR', name: 'The PAPR site' },
   { path: '/garage', binding: 'GARAGE', name: 'The garage' },
+  { path: '/hardpoint', binding: 'HARDPOINT', name: 'Hardpoint' },
 ] as const;
 
 export default {

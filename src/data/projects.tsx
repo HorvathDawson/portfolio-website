@@ -9,7 +9,8 @@ import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
 import { PaprExplode } from '../components/visuals/PaprExplode';
-import { PAPR_PATH, RESUME_VIEW_PATH } from './site';
+import { HardpointCorner } from '../components/visuals/HardpointCorner';
+import { HARDPOINT_PATH, PAPR_PATH, RESUME_VIEW_PATH } from './site';
 
 /**
  * Transform for one `[data-scroll]` part of a card's visual, given the card's
@@ -72,6 +73,16 @@ export const projects: Project[] = [
         linkVisual: true,
     // The A40 from Dawson's CAD coming apart and going back together.
     visual: <A40Exploded />,
+  },
+  {
+    id: 'hardpoint',
+    category: 'Web App',
+    title: 'Hardpoint',
+    description: 'A suspension geometry workbench in the browser: enter the hardpoints, then see roll centres, camber and bump-steer curves, a 3D view and an optimizer, live as the car dives, rolls and steers. It links to Onshape, so the CAD master layout and the analysis share one set of points.',
+    link: HARDPOINT_PATH,
+    buttonText: 'Open Hardpoint',
+    // A front corner solved by Hardpoint's own engine, driving over a speed bump.
+    visual: <HardpointCorner />,
   },
   {
     id: 'papr',

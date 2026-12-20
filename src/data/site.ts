@@ -40,5 +40,8 @@ export const RESUME_VIEW_PATH = `${RESUME_GENERATOR_PATH}?resume=dawson&mode=vie
  */
 export const PAPR_PATH = '/papr/';
 
+/** Hardpoint, the suspension geometry app, served by the hardpoint Worker at /hardpoint/ (its own repo). */
+export const HARDPOINT_PATH = '/hardpoint/';
+
 /** The pages, scaled to fit and scrolling a page at a time, for the tablet on the Resume card. */
 export const RESUME_EMBED_PATH = `${RESUME_GENERATOR_PATH}?resume=dawson&mode=embed`;
