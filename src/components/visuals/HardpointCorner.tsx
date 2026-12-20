@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useContainFit } from '../../utils/useContainFit';
 import { watchReducedMotion } from '../../utils/reducedMotion';
-import { cornerFrame, VIEW_H, VIEW_W, type Shape } from './hardpointCorner';
+import { cornerFrame, readouts, VIEW_H, VIEW_W, type Shape } from './hardpointCorner';
 
 /** Frame shown to visitors who prefer reduced motion: wheel in bump, steered a little. */
 const STILL_T = 0.6;
@@ -14,8 +14,12 @@ const pathOf = (s: Shape) => {
 
 // Line drawing at rest; on hover the plates, tire and rotor fill with the card art's purple.
 const HOVER_FILL = '#361c7d';
+// Construction lines and dimensions are drawn thin, in their own colours, like a drawing's layers.
+const CONSTRUCTION = '#3fd6c0';
+const DIM = '#93a4c8';
+const FONT = { fontFamily: 'Space Mono, monospace', fontSize: 8.5, letterSpacing: 0.3 };
 
-const Layer: React.FC<{ shapes: Shape[]; hover: boolean }> = ({ shapes, hover }) => (
+const Layer: React.FC<{ shapes: Shape[]; hover: boolean; lines: string[] }> = ({ shapes, hover, lines }) => (
   <svg
     className={hover ? 'foreground-layer' : 'background-layer'}
     viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
@@ -30,16 +34,33 @@ const Layer: React.FC<{ shapes: Shape[]; hover: boolean }> = ({ shapes, hover })
         </linearGradient>
       </defs>
     )}
-    {shapes.map((s, i) => (
-      <path
-        key={i}
-        d={pathOf(s)}
-        fill={hover && s.solid ? HOVER_FILL : 'none'}
-        stroke={hover ? 'url(#hp-corner-stroke)' : '#fff'}
-        strokeWidth={s.width}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
+    {shapes.map((s, i) => {
+      if (s.text) {
+        return (
+          <text key={i} x={s.pts[0]} y={s.pts[1]} textAnchor={s.anchor} fill={DIM} {...FONT}>
+            {s.text}
+          </text>
+        );
+      }
+      const color = s.kind === 'part' ? (hover ? 'url(#hp-corner-stroke)' : '#fff') : s.kind === 'construction' ? CONSTRUCTION : DIM;
+      return (
+        <path
+          key={i}
+          d={pathOf(s)}
+          fill={hover && s.solid ? HOVER_FILL : 'none'}
+          stroke={color}
+          strokeWidth={s.width}
+          strokeDasharray={s.dashed ? '5 3' : undefined}
+          strokeLinejoin="round"
+          strokeLinecap={s.kind === 'part' ? 'round' : 'butt'}
+          opacity={s.kind === 'part' ? 1 : 0.9}
+        />
+      );
+    })}
+    {lines.map((l, i) => (
+      <text key={`r${i}`} x={VIEW_W - 6} y={14 + i * 12} textAnchor="end" fill={DIM} {...FONT}>
+        {l}
+      </text>
     ))}
   </svg>
 );
@@ -88,14 +109,19 @@ export const HardpointCorner: React.FC = () => {
 
   const shown = reduced ? STILL_T : t;
   const shapes = useMemo(() => cornerFrame(shown), [shown]);
+  const lines = useMemo(() => {
+    const r = readouts(shown);
+    const sign = (v: number) => (v < 0 ? '\u2212' : '+');
+    return [`BUMP ${sign(r.bump)}${Math.abs(r.bump).toFixed(0).padStart(2, '0')} mm`, `CAMBER ${sign(r.camber)}${Math.abs(r.camber).toFixed(2)}\u00b0`];
+  }, [shown]);
   return (
     <div
       ref={containerRef}
       style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
     >
       <div ref={contentRef} style={{ position: 'relative' }} role="img" aria-label="A car's front suspension corner moving through bump and steer">
-        <Layer shapes={shapes} hover={false} />
-        <Layer shapes={shapes} hover />
+        <Layer shapes={shapes} hover={false} lines={lines} />
+        <Layer shapes={shapes} hover lines={lines} />
       </div>
     </div>
   );
