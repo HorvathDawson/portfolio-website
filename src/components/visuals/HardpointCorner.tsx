@@ -3,8 +3,8 @@ import { useContainFit } from '../../utils/useContainFit';
 import { watchReducedMotion } from '../../utils/reducedMotion';
 import { cornerFrame, VIEW_H, VIEW_W, type Shape } from './hardpointCorner';
 
-/** Frame shown to visitors who prefer reduced motion: the wheel up on the bump. */
-const STILL_T = 1.08;
+/** Frame shown to visitors who prefer reduced motion: wheel in bump, steered a little. */
+const STILL_T = 0.6;
 
 const pathOf = (s: Shape) => {
   let d = '';
@@ -12,10 +12,8 @@ const pathOf = (s: Shape) => {
   return s.closed ? `${d}Z` : d;
 };
 
-// Fills: cool greys at rest, the card art's purple on hover, lighter where the light hits.
-const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
-const restFill = (l: number) => mix([18, 20, 38], [78, 86, 120], l);
-const hoverFill = (l: number) => mix([30, 14, 80], [120, 78, 230], l);
+// Line drawing at rest; on hover the plates, tire and rotor fill with the card art's purple.
+const HOVER_FILL = '#361c7d';
 
 const Layer: React.FC<{ shapes: Shape[]; hover: boolean }> = ({ shapes, hover }) => (
   <svg
@@ -32,28 +30,23 @@ const Layer: React.FC<{ shapes: Shape[]; hover: boolean }> = ({ shapes, hover })
         </linearGradient>
       </defs>
     )}
-    {shapes.map((s, i) => {
-      const fill = s.light === null ? 'none' : hover ? hoverFill(s.light) : restFill(s.light);
-      // unoutlined faces (the bump's strips) get a hairline of their own fill so no seams show between them
-      const seamless = s.width === 0;
-      return (
-        <path
-          key={i}
-          d={pathOf(s)}
-          fill={fill}
-          stroke={seamless ? fill : hover ? 'url(#hp-corner-stroke)' : '#fff'}
-          strokeWidth={seamless ? 0.8 : s.width}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-      );
-    })}
+    {shapes.map((s, i) => (
+      <path
+        key={i}
+        d={pathOf(s)}
+        fill={hover && s.solid ? HOVER_FILL : 'none'}
+        stroke={hover ? 'url(#hp-corner-stroke)' : '#fff'}
+        strokeWidth={s.width}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    ))}
   </svg>
 );
 
 /**
- * A front corner (geometry from Hardpoint's own solver) driving over a speed bump:
- * the wheel rides up, the arms swing and the coil-over compresses, then it settles.
+ * A front corner (geometry from Hardpoint's own solver) moving through bump and steer:
+ * the arms swing, the coil-over compresses and the tie rod turns the wheel.
  * Drawn live as SVG; it only animates while on screen.
  */
 export const HardpointCorner: React.FC = () => {
@@ -100,7 +93,7 @@ export const HardpointCorner: React.FC = () => {
       ref={containerRef}
       style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
     >
-      <div ref={contentRef} style={{ position: 'relative' }} role="img" aria-label="A car's front suspension corner driving over a speed bump">
+      <div ref={contentRef} style={{ position: 'relative' }} role="img" aria-label="A car's front suspension corner moving through bump and steer">
         <Layer shapes={shapes} hover={false} />
         <Layer shapes={shapes} hover />
       </div>
