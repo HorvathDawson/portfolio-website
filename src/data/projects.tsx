@@ -69,8 +69,7 @@ export const projects: Project[] = [
     description: 'Build and maintenance logs for my cars: a 1950 Austin A40 Devon restomod on a custom ladder frame with narrowed Miata suspension and an SR20DET, and an Autozam AZ-1 kei car.',
     link: '/garage',
     buttonText: 'Enter the Garage',
-    internal: true,
-    linkVisual: true,
+        linkVisual: true,
     // The A40 from Dawson's CAD coming apart and going back together.
     visual: <A40Exploded />,
   },

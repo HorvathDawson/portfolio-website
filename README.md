@@ -24,8 +24,8 @@ the software that runs them. **[Visit the site →](https://dawsonhorvath.com)**
 
 ## How it's built
 
-- **React, TypeScript and Vite**, served by Cloudflare Workers. The A40 build log is written in
-  Markdown and loads separately, so the home page stays light.
+- **React, TypeScript and Vite**, served by Cloudflare Workers. The garage (A40 build log and
+  Autozam log) is its own app and Worker, from a separate private repo, served under `/garage`.
 - **Parallax header** made of layered WebP artwork; phones get smaller copies, and a blurred
   placeholder shows while it loads.
 - **Card artwork** is drawn as white line art with a matching gradient version. Small Python
@@ -61,9 +61,8 @@ Turnstile key. In production the Worker needs Email Routing on the domain and th
 - `src/data/content.ts` and `src/data/site.ts`: about text, contact links, page titles and
   descriptions.
 - `src/components/visuals/`: the artwork inside each card.
-- `src/blog/` and `content/a40/`: the A40 build log and its Markdown posts.
-- `worker/index.ts`: the Worker behind the contact form; it also routes `/resume-generator/` to
-  the Resume Builder app.
+- `worker/index.ts`: the Worker behind the contact form; it also routes `/resume-generator/`,
+  `/papr/` and `/garage/` to those apps' own Workers over service bindings.
 - `scripts/`: image tools, re-run after changing a source image:
   - `make-header-images.py`: phone-sized header layers, placeholder and share image;
   - `make-stills.py`: still frames used when motion is reduced;
