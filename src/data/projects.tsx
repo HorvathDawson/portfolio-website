@@ -9,7 +9,7 @@ import { TabletDisplay } from '../components/visuals/TabletDisplay';
 import { DeviceDisplay } from '../components/visuals/DeviceDisplay';
 import { DesktopDisplay } from '../components/visuals/DesktopDisplay';
 import { PaprExplode } from '../components/visuals/PaprExplode';
-import { LoopVideo } from '../components/visuals/LoopVideo';
+import { HardpointCorner } from '../components/visuals/HardpointCorner';
 import { HARDPOINT_PATH, PAPR_PATH, RESUME_VIEW_PATH } from './site';
 
 /**
@@ -78,25 +78,11 @@ export const projects: Project[] = [
     id: 'hardpoint',
     category: 'Web App',
     title: 'Hardpoint',
-    description: 'A suspension geometry workbench in the browser: enter the hardpoints, then see roll centres, camber and bump-steer curves, a 3D view and an optimizer, live as the car dives, rolls and steers.',
+    description: 'A suspension geometry workbench in the browser: enter the hardpoints, then see roll centres, camber and bump-steer curves, a 3D view and an optimizer, live as the car dives, rolls and steers. It links to Onshape, so the CAD master layout and the analysis share one set of points.',
     link: HARDPOINT_PATH,
     buttonText: 'Open Hardpoint',
-    // Recording of the app playing its Slalom motion (Lefthander 2002 example).
-    visual: (
-      <DeviceDisplay
-        device="workstation"
-        screens={[
-          <LoopVideo
-            key="app"
-            src="/assets/projects/hardpoint/hardpoint-demo.mp4"
-            half
-            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
-          />,
-        ]}
-      />
-    ),
-    // Rises into place, like the monitor above.
-    animation: (offset) => `translate3d(0, ${60 * below(offset)}px, 0)`,
+    // A front corner solved by Hardpoint's own engine, driving over a speed bump.
+    visual: <HardpointCorner />,
   },
   {
     id: 'papr',
