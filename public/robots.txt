@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://dawsonhorvath.com/sitemap.xml
+Sitemap: https://dawsonhorvath.com/garage/sitemap.xml
