@@ -7,7 +7,7 @@ make_svg.py expects. Then make_svg.py turns each into the white outline (shown
 at rest) and the gradient version (shown on hover):
 
     python scripts/make_device_art.py
-    # writes public/assets/projects/devices/{desktop-phone,tablet,tv}-{outline,colored}.svg
+    # writes public/assets/projects/devices/{desktop-phone,tablet,tv,workstation}-{outline,colored}.svg
 
 make_svg.py's own white version would show edges that sit behind other
 parts, so the outline is drawn here instead, with hidden lines removed.
@@ -214,6 +214,45 @@ def phone_stand():
     return d, [[f(u0, v0), f(u1, v0), f(u1, v1), f(u0, v1)]]
 
 
+def coilover(d, cx, top, bottom):
+    """An upright coil-over shock: eyes at both ends, shaft and body, and the spring
+    wound between two seats (front half of each coil, so the body shows through)."""
+    span = bottom - top
+    d.shape(rrect_points(cx - 3.5, top + 12, 7, span * 0.3, 2))  # shaft
+    body_top = top + span * 0.34
+    d.shape(rrect_points(cx - 11, body_top, 22, bottom - 16 - body_top, 5))  # damper body
+    seat_top, seat_bot = top + 20, bottom - 64
+    coils = 6
+    pitch = (seat_bot - seat_top) / coils
+    for i in range(coils):
+        y = seat_top + 6 + (i + 0.5) * pitch
+        d.line(rotate(ellipse_points(cx, y, 19, 4.5, 20, 0, 180), cx, y, -9), 2.4)
+    d.shape(rrect_points(cx - 22, seat_top, 44, 7, 3))
+    d.shape(rrect_points(cx - 22, seat_bot, 44, 7, 3))
+    for y in (top + 8, bottom - 8):
+        d.shape(ellipse_points(cx, y, 8, 8, 24))
+        d.shape(ellipse_points(cx, y, 3, 3, 12), FINE)
+
+
+def workstation():
+    """A wide monitor on a desk with a keyboard and mouse, and a coil-over shock standing beside it."""
+    d = Drawing()
+    # Monitor stand, then the monitor: back edge for depth, then the front
+    d.shape([(136, 196), (176, 196), (184, 252), (128, 252)])
+    d.shape(rrect_points(90, 248, 132, 11, 5.5))
+    d.shape(rrect_points(14, 14, 292, 188, 12))
+    d.shape(rrect_points(8, 8, 292, 188, 12))
+    screen = (20, 20, 268, 160)
+    d.shape(rrect_points(*screen, 4), FINE)
+    d.shape(ellipse_points(154, 188, 2.4, 2.4, 12), FINE)
+    keyboard(d, [(56, 278), (250, 278), (270, 316), (36, 316)], cols=12)
+    # Mouse
+    d.shape(rrect_points(288, 286, 22, 32, 11))
+    d.line([(299, 287), (299, 298)])
+    coilover(d, 362, 92, 312)
+    return d, [screen]
+
+
 def tv():
     """A TV on the wall over a low cabinet with a soundbar, books and a plant."""
     d = Drawing()
@@ -318,7 +357,7 @@ def unfill_open_lines(path):
 
 
 def main():
-    for name, draw in (("desktop-phone", desktop_phone), ("tablet", tablet), ("tv", tv)):
+    for name, draw in (("desktop-phone", desktop_phone), ("tablet", tablet), ("tv", tv), ("workstation", workstation)):
         drawing, screens = draw()
         export(drawing, OUT, name)
         for sx, sy, sw, sh in screens:

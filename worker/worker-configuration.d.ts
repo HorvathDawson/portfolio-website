@@ -11,6 +11,7 @@ declare namespace Cloudflare {
 		RESUME_GENERATOR: Fetcher /* resume-generator */;
 		PAPR: Fetcher /* papr */;
 		GARAGE: Fetcher /* garage */;
+		HARDPOINT: Fetcher /* hardpoint */;
 	}
 }
 interface Env extends Cloudflare.Env {}

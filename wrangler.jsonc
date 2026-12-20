@@ -11,7 +11,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/resume-generator", "/resume-generator/*", "/papr", "/papr/*", "/garage", "/garage/*"]
+    "run_worker_first": ["/api/*", "/resume-generator", "/resume-generator/*", "/papr", "/papr/*", "/garage", "/garage/*", "/hardpoint", "/hardpoint/*"]
   },
   // Contact form mail, via Email Routing on dawsonhorvath.com. The sender,
   // recipient and Turnstile secret are Worker secrets (CONTACT_FROM,
@@ -20,10 +20,12 @@
   // from its own repo (github.com/HorvathDawson/resume-generator).
   // dawsonhorvath.com/papr/ is the papr Worker, from github.com/HorvathDawson/papr.
   // dawsonhorvath.com/garage/ is the garage Worker, from github.com/HorvathDawson/garage (private).
+  // dawsonhorvath.com/hardpoint/ is the hardpoint Worker, from github.com/HorvathDawson/suspension-analyzer (private).
   "services": [
     { "binding": "RESUME_GENERATOR", "service": "resume-generator" },
     { "binding": "PAPR", "service": "papr" },
-    { "binding": "GARAGE", "service": "garage" }
+    { "binding": "GARAGE", "service": "garage" },
+    { "binding": "HARDPOINT", "service": "hardpoint" }
   ],
   "send_email": [
     { "name": "SEND_EMAIL" }

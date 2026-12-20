@@ -5,7 +5,7 @@ import './DeviceDisplay.css';
 
 const ART = '/assets/projects/devices';
 
-export type Device = 'desktop-phone' | 'tablet' | 'tv';
+export type Device = 'desktop-phone' | 'tablet' | 'tv' | 'workstation';
 
 /** Shape of a screen, which sets its rounding and placeholder layout. */
 type ScreenKind = 'wide' | 'tablet' | 'phone' | 'tv';
@@ -26,6 +26,7 @@ const SCREENS: Record<Device, Screen[]> = {
   ],
   tablet: [{ kind: 'tablet', left: 28.1, top: 7.88, width: 36.19, height: 69.7 }],
   tv: [{ kind: 'tv', left: 11.43, top: 6.06, width: 77.14, height: 52.12 }],
+  workstation: [{ kind: 'wide', left: 4.76, top: 6.06, width: 63.81, height: 48.48 }],
 };
 
 const ROUNDING: Record<ScreenKind, string> = {
