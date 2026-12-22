@@ -65,7 +65,10 @@
   aspect-ratio: 1/1;
   height: auto;
 
-  inset: -30% 0 0 55%;
+  /* The tent's base is 70% of the way down its photo: stand it just above the heading. */
+  top: 0;
+  left: min(55%, 100% - 450px);
+  transform: translateY(calc(80px - 70%));
   pointer-events: none;
 }
 
@@ -83,7 +86,7 @@
   z-index: 2;
 
   right: 85%;
-  bottom: 15%;
+  bottom: 28.5%;
 
   width: 180px;
   height: auto;
@@ -190,7 +193,7 @@
   animation: spark-rise 2.5s infinite ease-out 0s;
 }
 .spark-2 {
-  left: 55%;
+  left: min(55%, 100% - 450px);
   animation: spark-rise 3s infinite ease-out 0.8s;
 }
 .spark-3 {
@@ -233,39 +236,23 @@
 
 @media screen and (max-width: 850px) {
   .about-image-responsive {
-    inset: -20% 0 0 25%;
-    opacity: 0.5;
+    left: 25%;
   }
 }
 
 @media screen and (max-width: 590px) {
   .about-section {
-     min-height: auto;
+    min-height: auto;
   }
 
-  .tent-img {
-    z-index: 5;
-     margin: 0 auto;
-  }
-
-  .campfire-group {
-     right: auto;
-     left: 10%;
-     bottom: 20px;
-     width: 140px;
-  }
-}
-
-@media screen and (max-width: 450px) {
   .about-image-responsive {
-    inset: -100px 0 0 0;
+    left: 14%;
+    width: 82%;
   }
 
   .campfire-group {
-     right: auto;
-     left: -5%;
-     bottom: 20px;
-     width: 30%;
-     min-width: 80px;
+    right: auto;
+    left: -14%;
+    width: 32%;
   }
 }
