@@ -18,7 +18,7 @@ const mode = arg('mode', 'still');
 const shot = arg('shot', 'threequarter');
 const out = resolve(arg('out', '/tmp/a40-out'));
 const query = new URLSearchParams({ config: `/${config}`, mode, shot });
-for (const k of ['frames', 'w', 'h', 'variant']) if (arg(k)) query.set(k, arg(k));
+for (const k of ['frames', 'only', 'cols', 'w', 'h', 'variant']) if (arg(k)) query.set(k, arg(k));
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 const server = createServer(async (req, res) => {

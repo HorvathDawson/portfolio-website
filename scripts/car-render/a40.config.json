@@ -53,7 +53,27 @@
       "scan": true
     },
     {
-      "name": "enginebrep",
+      "name": "drivetrain",
+      "creases": true,
+      "creaseAngle": 40
+    },
+    {
+      "name": "exhaust",
+      "creases": true,
+      "creaseAngle": 40
+    },
+    {
+      "name": "cooling",
+      "creases": true,
+      "creaseAngle": 40
+    },
+    {
+      "name": "steering",
+      "creases": true,
+      "creaseAngle": 40
+    },
+    {
+      "name": "tank",
       "creases": true,
       "creaseAngle": 40
     },
@@ -63,18 +83,27 @@
       "creaseAngle": 40
     },
     {
-      "name": "susp",
+      "name": "upper",
       "creases": false,
+      "split": true,
       "scan": true
     },
     {
-      "name": "front",
-      "creases": true,
-      "creaseAngle": 40
+      "name": "lower",
+      "creases": false,
+      "split": true,
+      "scan": true
     },
     {
-      "name": "rear",
+      "name": "coil",
       "creases": false,
+      "split": true,
+      "scan": true
+    },
+    {
+      "name": "hubs",
+      "creases": false,
+      "split": true,
       "scan": true
     },
     {
@@ -82,16 +111,6 @@
       "creases": true,
       "creaseAngle": 40,
       "split": true
-    },
-    {
-      "name": "driveline",
-      "creases": true,
-      "creaseAngle": 40
-    },
-    {
-      "name": "steering",
-      "creases": true,
-      "creaseAngle": 40
     }
   ],
   "shots": {
@@ -141,7 +160,7 @@
       "fov": 28,
       "distance": 10000,
       "targetY": 500,
-      "margin": 0.09
+      "margin": 0.045
     }
   },
   "style": {
@@ -154,94 +173,171 @@
   },
   "wheelFixes": [],
   "explodes": {
-    "lift": {
+    "layouts": {
       "parts": {
         "hood": {
           "at": [
             0,
-            0.4
+            0.32
           ],
           "move": [
             0,
-            1450,
+            1650,
             0
           ]
         },
         "body": {
           "at": [
             0,
-            0.4
+            0.32
           ],
           "move": [
             0,
-            1100,
+            1330,
+            0
+          ]
+        },
+        "wings": {
+          "at": [
+            0,
+            0.32
+          ],
+          "move": [
+            0,
+            1330,
             0
           ]
         },
         "seats": {
           "at": [
             0,
-            0.4
+            0.32
           ],
           "move": [
             0,
-            1100,
+            1330,
             0
           ]
         },
         "scanned": {
           "at": [
-            0.35,
-            0.7
+            0.24,
+            0.54
           ],
           "move": [
             0,
-            550,
+            680,
             0
           ]
         },
-        "enginebrep": {
+        "drivetrain": {
           "at": [
-            0.35,
-            0.7
+            0.24,
+            0.54
           ],
           "move": [
             0,
-            550,
+            680,
+            0
+          ]
+        },
+        "exhaust": {
+          "at": [
+            0.24,
+            0.54
+          ],
+          "move": [
+            0,
+            680,
+            0
+          ]
+        },
+        "cooling": {
+          "at": [
+            0.42,
+            0.68
+          ],
+          "move": [
+            750,
+            0,
             0
           ]
         },
         "steering": {
           "at": [
-            0.35,
-            0.7
+            0.42,
+            0.68
           ],
           "move": [
             0,
-            550,
+            300,
+            0
+          ]
+        },
+        "tank": {
+          "at": [
+            0.42,
+            0.68
+          ],
+          "move": [
+            -760,
+            0,
             0
           ]
         },
         "wheels": {
           "at": [
-            0.65,
+            0.52,
+            0.88
+          ],
+          "move": [
+            0,
+            0,
+            1350
+          ]
+        },
+        "hubs": {
+          "at": [
+            0.56,
+            0.92
+          ],
+          "move": [
+            0,
+            0,
+            950
+          ]
+        },
+        "upper": {
+          "at": [
+            0.62,
             1
           ],
           "move": [
             0,
-            0,
-            550
+            130,
+            620
           ]
         },
-        "wings": {
+        "lower": {
           "at": [
-            0,
-            0.4
+            0.62,
+            1
           ],
           "move": [
             0,
-            1100,
-            0
+            -60,
+            620
+          ]
+        },
+        "coil": {
+          "at": [
+            0.62,
+            1
+          ],
+          "move": [
+            0,
+            330,
+            620
           ]
         }
       }

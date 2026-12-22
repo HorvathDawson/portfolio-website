@@ -5,7 +5,7 @@
 // ?mode=still      one frame from the configured camera
 // ?mode=turntable  the car turns once on the spot
 // ?mode=xray       the body fades to a ghost, showing frame, suspension and engine
-// ?mode=exploded   body lifts off, wheels and suspension slide out, then settle back
+// ?mode=exploded   the car comes apart in the units of the Onshape layouts, then settles back
 // ?mode=drive      side view on a scrolling road, with a little body bob
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -21,6 +21,8 @@ const shot = cfg.shots[params.get('shot') ?? 'side'];
 const FW = Number(params.get('w') ?? cfg.frameWidth);
 const FH = Number(params.get('h') ?? cfg.frameHeight);
 const N = mode === 'still' ? 1 : Number(params.get('frames') ?? 36);
+// Draw only the first frames of the loop, e.g. the way out when the page plays them backwards for the way in.
+const COUNT = Math.min(N, Number(params.get('only') ?? N));
 const SS = 2;
 const W = FW * SS;
 const H = FH * SS;
@@ -439,8 +441,8 @@ function drawGround(ctx, u) {
 
 // ---------- Frames ----------
 
-const cols = Math.min(N, Math.max(1, Math.floor(8192 / FW)));
-const rows = Math.ceil(N / cols);
+const cols = Number(params.get('cols') ?? Math.min(COUNT, Math.max(1, Math.floor(8192 / FW))));
+const rows = Math.ceil(COUNT / cols);
 const outSheet = canvas(FW * cols, FH * rows);
 const colSheet = canvas(FW * cols, FH * rows);
 const gradient = (ctx) => {
@@ -456,7 +458,7 @@ function tint(c) {
   return c;
 }
 
-for (let i = 0; i < N; i++) {
+for (let i = 0; i < COUNT; i++) {
   const u = pose(i);
   const a = bodyAlpha(i);
   const ox = (i % cols) * FW;

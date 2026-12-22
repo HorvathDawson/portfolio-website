@@ -13,13 +13,30 @@ def stl(name,parts):
     r=np.zeros(len(t),dtype=[('n','<f4',3),('v','<f4',(3,3)),('a','<u2')]); r['n']=n/l; r['v']=t
     open(f'{out}/{name}.stl','wb').write(b'\0'*80+struct.pack('<I',len(t))+r.tobytes()); print(name,len(t),t.reshape(-1,3).min(0).round(),t.reshape(-1,3).max(0).round())
 os.makedirs(out,exist_ok=True); G={}
+add=lambda g,v,f: G.setdefault(g,[]).append((v,f))
+SCANNED=('SR20 engine','CD009 gearbox','Turbo and manifold','Miata diff')
+def pieces(v,f):
+    """Connected pieces of a mesh, for page meshes that hold several parts."""
+    for m in trimesh.Trimesh(v,f,process=True).split(only_watertight=False): yield np.array(m.vertices),np.array(m.faces)
+# One group per unit that moves together, following the Onshape layouts: frame, front and rear corners, driveline, routes.
 for k in ('core','susp','drive'):
     for p in json.load(open(f'{src}/{k}.json'))['parts']:
         n,l=p['name'],p['layer']; v,f=unpack(p['gz']); v=v+UP
-        g='wheels' if l=='wheels' else 'steering' if l=='steer' and 'rack' not in n else 'scanned' if n in('SR20 engine','CD009 gearbox','Turbo and manifold') else 'rear' if n=='Miata diff' else 'frame' if l in('frame','front','middle','rear','tank') or 'rail side' in n else 'driveline' if n in ('Driveshaft','3 in downpipe and exhaust') else 'front' if 'rack' in n or l=='cooling' else 'enginebrep' if l=='engine' else 'susp' if l=='susp' else 'driveline'
-        G.setdefault(g,[]).append((v,f))
+        if n=='Rear arms and knuckles':
+            for a,t in pieces(v,f): add('hubs' if np.abs(a[:,0]).max()>625 else 'upper' if a[:,2].mean()>UP[2]+20 else 'lower',a,t)
+        elif l=='susp': add('upper' if 'pper' in n else 'lower' if 'ower' in n else 'coil',v,f)
+        elif l=='wheels': add('wheels',v,f)
+        elif l=='steer': add('steering',v,f)
+        elif l=='tank': add('tank',v,f)
+        elif l=='cooling': add('cooling',v,f)
+        elif n in SCANNED: add('scanned',v,f)
+        elif l=='exhaust': add('exhaust',v,f)
+        elif l=='engine' and 'rail side' not in n: add('drivetrain',v,f)
+        else: add('frame',v,f)   # rails, crossmember, and the brackets welded to them
 # the front hubs are not in the page model: reuse the rear ones, moved forward one wheelbase
-v,f=next(q for q in G['susp'] if q[0][:,1].min()>2100 and len(q[1])>20000); k=(np.abs(v[f][:,:,0])>625).all(1)&(np.hypot(v[f][:,:,1]-2374,v[f][:,:,2]-101)<75).all(1); G['susp'].append((v-[0,2374,-10],f[k]))
+for v,f in list(G['hubs']):
+    k=((np.abs(v[f][:,:,0])>625)&(np.hypot(v[f][:,:,1]-2374,v[f][:,:,2]-101)<75)).all(1)
+    if k.any(): add('hubs',v-[0,2374,-10],f[k])
 load=lambda n:(lambda m:(np.array(m.vertices),np.array(m.faces)))(trimesh.load(f'{scan}/{n}.stl'))
 s=np.load(seat); v=s['V']+UP-[0,0,50.]; G['seats']=[(v,s['F']),(v*[-1,1,1],s['F'][:,::-1])]   # seats 50 mm lower, as planned
 G['body']=[load(n) for n in ('A40-BODY-SHELL','A40-REAR-WING-L','A40-REAR-WING-R-MIRRORED')]; G['wings']=[load('A40-FRONT-CLIP')]; G['hood']=[load('A40-HOOD')]
