@@ -23,19 +23,17 @@ export function bootScript(): Plugin {
 
 /**
  * The introduction as plain HTML, so it can be read before the app's script
- * arrives. Same markup as AboutMe.tsx, which replaces it in place.
+ * arrives. Same markup as AboutMe.tsx, which replaces it in place. The tent
+ * and logs are left to the app: here they would hold back its script and the
+ * header art on a slow connection.
  */
 export function bootAbout(): Plugin {
-  const { title, description, logsImage, tentImage } = aboutMeContent
+  const { title, description } = aboutMeContent
   const about = `<div class="main-content home"><section class="about-section">
           <div class="gradient-layer"></div>
           <div class="about-content">
             <h1 class="about-title">${escapeHtml(title)}</h1>
             <div class="about-description">${description.split('\n\n').map((p) => `<p class="about-paragraph">${escapeHtml(p)}</p>`).join('')}</div>
-          </div>
-          <div class="about-image-responsive" aria-hidden="true">
-            <div class="campfire-group"><img src="${logsImage}" alt="" width="527" height="473" fetchpriority="low" class="logs-img" /></div>
-            <img src="${tentImage}" alt="" width="872" height="872" fetchpriority="low" class="tent-img" />
           </div>
         </section></div>`
   return { name: 'boot-about', transformIndexHtml: (html) => html.replace('<!-- boot-about -->', () => about) }
