@@ -4,19 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#7038cf" />
+    <!-- boot-script -->
+    <style>html { background: #2c112a; }</style>
     <!-- header-preload -->
     <!-- site-meta -->
     <link rel="icon" type="image/png" href="/assets/about/favicon.png" sizes="64x64" />
     <!-- font-preload -->
+    <!-- Hovering a link to one of the site's other apps fetches its page early. -->
+    <script type="speculationrules">
+      { "prefetch": [{ "where": { "href_matches": ["/garage*", "/papr/*", "/hardpoint/*", "/resume-generator/*"] }, "eagerness": "moderate" }] }
+    </script>
 
   </head>
   <body>
     <noscript>You need JavaScript enabled to view this portfolio.</noscript>
     <div id="root">
-      <!-- Shown until the app mounts (home page only); matches ParallaxHeader's frame. -->
+      <!-- Shown until the app mounts (home page only); matches ParallaxHeader's frame and AboutMe's text. -->
       <div class="app-container boot-only">
         <header><div class="parallax-header"><div class="parallax-frame"></div></div></header>
-        <main class="parallax-foreground"></main>
+        <main class="parallax-foreground"><!-- boot-about --></main>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
