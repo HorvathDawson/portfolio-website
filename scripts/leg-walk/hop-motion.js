@@ -30,8 +30,8 @@ export function makeHop({ L, L1, L2, groundY, metre, fps, hop, strideLength }) {
     return { t1, t2: Math.atan2(y - L1 * Math.sin(t1), fx - L1 * Math.cos(t1)) };
   }
 
-  /** The steady hop at time t (0 = lift-off): flight, then stance. */
-  function hopAt(t) {
+  /** The hop at time t (0 = lift-off): flight, then stance. `wobble` 0 = clean, 1 = flailing. */
+  function hopAt(t, wobble = 0) {
     const fo = footOffset * L;
     if (t < flight) {
       const u = t / flight;
@@ -40,11 +40,12 @@ export function makeHop({ L, L1, L2, groundY, metre, fps, hop, strideLength }) {
       const a0 = Math.atan2(sweep / 2, touchdown * L);
       const r = mix(r0, tuck * L, Math.sin(Math.PI * u) ** 1.3);
       const a = mix(-a0, a0, smooth(clamp(u * 1.12 - 0.04, 0, 1)));
-      return { hipY, fx: fo + r * Math.sin(a), fy: Math.max(groundY, hipY - r * Math.cos(a)), force: 0 };
+      const flail = 0.13 * wobble * L * Math.sin(4 * Math.PI * u) * Math.sin(Math.PI * u);
+      return { hipY, fx: fo + r * Math.sin(a) + flail, fy: Math.max(groundY, hipY - r * Math.cos(a)), force: 0 };
     }
     const p = (t - flight) / stance;
     return {
-      hipY: yTD - dip * Math.sin(Math.PI * p),
+      hipY: yTD - dip * (1 + 0.3 * wobble) * Math.sin(Math.PI * p),
       fx: fo + sweep * (0.5 - p),
       fy: groundY,
       force: Math.sin(Math.PI * p),
@@ -87,14 +88,14 @@ export function makeHop({ L, L1, L2, groundY, metre, fps, hop, strideLength }) {
 
   /** One hop as whole frames, starting at lift-off. */
   const hopFrames = Math.round(T / dt);
-  function oneHop(from = 0, upTo = hopFrames, trail = true) {
+  function oneHop(from = 0, upTo = hopFrames, wobble = 0) {
     for (let k = from + 1; k <= upTo; k++) {
       const t = (k / hopFrames) * T;
       travel += strideLength / hopFrames;
       const before = ((k - 1) / hopFrames) * T;
-      const s = hopAt(k === hopFrames ? T - 1e-9 : t);
+      const s = hopAt(k === hopFrames ? T - 1e-9 : t, wobble);
       if (before < flight && t >= flight) touch(1, s.fx);
-      push({ ...s, trail });
+      push({ ...s, trail: true });
     }
   }
 
@@ -110,78 +111,106 @@ export function makeHop({ L, L1, L2, groundY, metre, fps, hop, strideLength }) {
     return { frames: kept, sequence: null, loopTravel: strideLength };
   }
 
-  /** The training montage: collapses, trips over a cactus, goes silly, then gets it. */
+  /**
+   * The training montage. Every attempt gets further than the one before:
+   * twitches, half stands, hops on the spot, clips a cactus, clears one but
+   * crumples, clears two, and finally keeps going.
+   */
   function learningLoop(names) {
     const lying = { hipY: groundY + 0.2 * L, fx: 0.55 * L }; // foot just short of the next cactus
-    const stand = { hipY: groundY + 0.84 * L, fx: footOffset * L };
     const crouch = { hipY: yTD - dip, fx: footOffset * L, force: 1 };
     const takeOff = { hipY: yTD, fx: footOffset * L - sweep / 2, force: 0.6 };
+    cur = { hipY: lying.hipY, fx: lying.fx, fy: groundY };
     // Every push-off starts here, so the cactus is always mid-way through the jump.
     travel = -sweep / 2;
-    /** Floor distance to the next push-off spot. */
+    /** Floor distance to the nearest push-off spot ahead. */
     const toNextStart = () => {
       const d = (((-sweep / 2 - travel) % strideLength) + strideLength) % strideLength;
-      return strideLength - d < 1e-6 * L ? 0 : d;
+      return d > 0.9 * strideLength ? d - strideLength : d; // a hair past it: ease back, not a whole hop on
     };
-    cur = { hipY: lying.hipY, fx: lying.fx, fy: groundY };
+    const rest = (dur) => settle(dur, 0);
+    const getUp = () => to(0.4, crouch);
+    const jump = () => to(0.15, takeOff, easeIn, sweep / 2);
+    const midStance = Math.round((hopFrames * (flight + stance / 2)) / T);
+    /** The leg gives way under a landing: from mid-stance to flat on the floor. */
+    const crumple = () => {
+      to(0.2, lying, easeOut, toNextStart());
+      settle(0.3, 0.05);
+      rest(0.15);
+    };
 
-    label = names[0]; // shakes its way half up, then its knee gives out
-    settle(0.2, 0);
-    to(0.55, { hipY: groundY + 0.6 * L, fx: 0.28 * L });
-    seg(0.35, (u, f, t) => ({ hipY: f.hipY + 0.025 * L * Math.sin(2 * Math.PI * 7 * t), fx: f.fx + 0.02 * L * Math.sin(2 * Math.PI * 5 * t), fy: groundY }));
+    label = names[0]; // a twitch
+    rest(0.3);
+    to(0.3, { hipY: groundY + 0.37 * L, fx: 0.46 * L });
+    to(0.15, lying, easeIn);
+    settle(0.25);
+    rest(0.1);
+
+    label = names[1]; // half way up, shaking, and down
+    to(0.45, { hipY: groundY + 0.62 * L, fx: 0.26 * L });
+    seg(0.35, (u, f, t) => ({ hipY: f.hipY + 0.022 * L * Math.sin(2 * Math.PI * 6 * t), fx: f.fx + 0.015 * L * Math.sin(2 * Math.PI * 4 * t), fy: groundY }));
     to(0.2, lying, easeIn);
-    touch(0.7, 0);
-    settle(0.35);
+    settle(0.3);
+    rest(0.1);
 
-    label = names[1]; // jumps too low and catches the cactus
-    to(0.45, crouch);
-    to(0.12, takeOff, easeIn, sweep / 2);
+    label = names[2]; // off the ground for the first time, on the spot
+    getUp();
+    to(0.12, { hipY: yTD, fx: footOffset * L }, easeIn);
+    {
+      const air = 0.6 * flight;
+      seg(air / slow, (u) => {
+        const hipY = yTD + (g / 2) * air * air * u * (1 - u);
+        return { hipY, fx: footOffset * L, fy: hipY - touchdown * L + 0.1 * L * Math.sin(Math.PI * u) };
+      });
+    }
+    to(0.12, { hipY: yTD - 0.7 * dip, fx: 0.12 * L }, easeOut);
+    crumple();
+
+    label = names[3]; // jumps forward, too low, and catches the cactus
+    getUp();
+    jump();
     const low = Math.round(hopFrames * 0.3);
     for (let k = 1; k <= low; k++) {
       const u = k / low;
       travel += strideLength / hopFrames;
-      push({ hipY: yTD + 0.1 * L * easeOut(u), fx: footOffset * L - sweep / 2 + 0.12 * L * u, fy: groundY + 0.07 * L * Math.sin(u * Math.PI * 0.6), trail: true });
+      push({ hipY: yTD + 0.1 * L * easeOut(u), fx: footOffset * L - sweep / 2 + 0.12 * L * u, fy: groundY + 0.07 * L * Math.sin(u * Math.PI * 0.6) });
     }
     const cactusX = () => cactusAt * strideLength - (travel % strideLength); // ahead of the hip
     const toe = 0.07 * L;
     to(0.1, { hipY: yTD + 0.06 * L, fx: cactusX() - 0.05 * L - toe, fy: groundY + 0.09 * L }, easeOut, 0.05 * L);
     to(0.24, { hipY: groundY + 0.2 * L, fx: cactusX() - 0.12 * L - toe, fy: groundY + 0.02 * L }, easeIn, 0.12 * L);
-    touch(1, 0.05 * L);
-    settle(0.4, 0.05);
+    settle(0.35, 0.05);
+    rest(0.15);
 
-    label = names[2]; // leaps, and kicks its shin right round
-    to(0.45, crouch, smooth, toNextStart());
-    to(0.1, { hipY: yTD, fx: footOffset * L, force: 0.6 }, easeIn);
+    label = names[4]; // hauls its foot over that one, clears the next, crumples on landing
     {
       const a = { ...cur };
-      const air = flight * 1.05;
-      seg(air / slow, (u) => ({
-        hipY: yTD + (g / 2) * (u * air) * (air - u * air),
-        t1: mix(a.t1, -0.75, smooth(Math.min(1, u * 2))),
-        t2: a.t2 - 2 * Math.PI * smooth(u),
-      }));
-      const w = ik(cur.hipY, cur.fx, cur.fy);
-      cur = { ...cur, ...w };
+      const d = toNextStart();
+      const n = Math.round(0.55 * fps);
+      for (let k = 1; k <= n; k++) {
+        const e = smooth(k / n);
+        travel += d / n;
+        push({ hipY: mix(a.hipY, crouch.hipY, e), fx: mix(a.fx, crouch.fx, e), fy: groundY + 0.24 * L * Math.sin(Math.PI * Math.min(1, (k / n) * 1.25)) ** 1.2 * (k / n < 0.8 ? 1 : 0) });
+      }
     }
-    to(0.2, lying, easeIn);
-    touch(1, 0);
-    settle(0.35, 0.05);
+    jump();
+    oneHop(0, midStance, 0.9);
+    crumple();
 
-    label = names[3]; // gets it
-    to(0.4, crouch);
-    to(0.15, takeOff, easeIn, sweep / 2);
-    oneHop();
-    const first = frames.length;
-    oneHop();
-    const last = frames.length;
-    // ... that hop repeats (same frames), then it folds down where it started.
-    oneHop(0, Math.round((hopFrames * (flight + stance / 2)) / T));
-    to(0.55, lying, smooth, toNextStart());
-    const seq = [];
-    for (let i = 0; i < last; i++) seq.push(i);
-    for (let r = 0; r < 2; r++) for (let i = first; i < last; i++) seq.push(i);
-    for (let i = last; i < frames.length; i++) seq.push(i);
-    return { frames, sequence: seq, loopTravel: travel + sweep / 2 };
+    label = names[5]; // two in a row, then its knee goes
+    getUp();
+    jump();
+    oneHop(0, hopFrames, 0.45);
+    oneHop(0, midStance, 0.7);
+    crumple();
+
+    label = names[6]; // gets it, and keeps going
+    getUp();
+    jump();
+    for (let k = 0; k < 5; k++) oneHop();
+    oneHop(0, midStance);
+    to(0.6, lying, smooth, toNextStart());
+    return { frames, sequence: null, loopTravel: travel + sweep / 2 };
   }
   return { hopLoop, learningLoop, hopFrames, info: { dip: dip / L, apex: (g * flight * flight) / 8 / L, sweep: sweep / L } };
 }

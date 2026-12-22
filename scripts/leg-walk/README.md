@@ -71,5 +71,6 @@ set `planarizer.enabled` to false to drop it.
 
 `render-hop.html` + `render-hop.js` + `hop-motion.js`, set up by `hop.config.json`, redraw the
 leg as a hopper with see-through covers. `motion` is `hop` (one looping hop) or `learning` (the
-story). They use the split `-cover`/`-belt`/`-drive` STLs from `prepare-monopod.mjs`.
+story, seven attempts; repeated poses are drawn once and replayed through `sequence`). The episode
+counter comes out as `labels` in the meta, to be shown as text on the page. They use the split `-cover`/`-belt`/`-drive` STLs from `prepare-monopod.mjs`.
 `render-leg-walk.mjs` still opens the walking version.

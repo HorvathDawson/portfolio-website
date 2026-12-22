@@ -127,7 +127,24 @@ await Promise.all([
 const HOPS_PER_LAP = 24;
 const strideLength = (2 * Math.PI * trackR) / HOPS_PER_LAP;
 const hop = makeHop({ L, L1, L2, groundY, metre: 1000, fps, hop: cfg.hop, strideLength });
-const { frames, sequence, loopTravel } = cfg.motion === 'learning' ? hop.learningLoop(cfg.episodes) : hop.hopLoop();
+const played = cfg.motion === 'learning' ? hop.learningLoop(cfg.episodes) : hop.hopLoop();
+const { loopTravel } = played;
+// Poses that come round again (getting up, the clean hop) are drawn once and
+// replayed. The episode counter is text on the page, so it isn't in the frames.
+const frames = [];
+const sequence = [];
+const labels = []; // [step, text] wherever the counter changes
+{
+  const seen = new Map();
+  const lap = (d) => ((d % strideLength) + strideLength * 1.001) % strideLength;
+  played.frames.forEach((q, step) => {
+    if (q.label && q.label !== labels.at(-1)?.[1]) labels.push([step, q.label]);
+    const extras = style.trail || style.dust || style.force ? step : '';
+    const key = [q.hipY / L, q.t1, q.t2, lap(q.travel) / L].map((n) => n.toFixed(3)).join() + extras;
+    if (!seen.has(key)) seen.set(key, frames.push(q) - 1);
+    sequence.push(seen.get(key));
+  });
+}
 const N = frames.length;
 
 function boomPitchFor(y) {
@@ -307,7 +324,8 @@ function drawFloor(ctx, i, ink) {
   ctx.fillStyle = ink;
   // Track: two rails, bright near the leg and fading round the back.
   const segs = 240;
-  for (const [r, a, w] of [[trackR + 0.09 * L, 0.55, 1], [trackR - 0.09 * L, 0.55, 1]]) {
+  const rails = style.sleepers ? [[trackR + 0.09 * L, 0.55, 1], [trackR - 0.09 * L, 0.55, 1]] : [[trackR, 0.75, 1.3]];
+  for (const [r, a, w] of rails) {
     ctx.lineWidth = w * PX;
     for (let k = 0; k < segs; k++) {
       const p = (k / segs) * 2 * Math.PI;
@@ -319,7 +337,7 @@ function drawFloor(ctx, i, ink) {
   // Sleepers, four per hop.
   ctx.lineWidth = 0.9 * PX;
   const shift = turn % (step / 4);
-  for (let k = 0; k < HOPS_PER_LAP * 4; k++) {
+  for (let k = 0; style.sleepers && k < HOPS_PER_LAP * 4; k++) {
     const p = (k * step) / 4 - shift;
     ctx.globalAlpha = 0.32 * (0.15 + 0.85 * near(p) ** 6);
     polyline(ctx, [ring(p, trackR - 0.09 * L), ring(p, trackR + 0.09 * L)]);
@@ -337,12 +355,12 @@ function drawCacti(ctx, i, ink) {
   const turn = (frames[i].travel - cfg.hop.cactusAt * strideLength) / trackR;
   ctx.fillStyle = ink;
   const h = style.cactusHeight * L;
-  for (let k = -5; k <= 5; k++) {
+  for (let k = -3; k <= 3; k++) {
     const phi = k * step - (turn % step);
     const [bx, by] = ring(phi);
     const [, ty] = ring(phi, trackR, groundY + h);
     const cell = (by - ty) / CACTUS.length;
-    ctx.globalAlpha = 0.9 * Math.max(0, Math.cos(phi)) ** 4;
+    ctx.globalAlpha = 0.9 * Math.max(0, Math.cos(phi)) ** 10;
     ctx.beginPath();
     CACTUS.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === '#') ctx.rect(bx + (x - row.length / 2) * cell, by - (CACTUS.length - y) * cell, cell + 0.25, cell + 0.25);
@@ -368,7 +386,7 @@ function drawShadow(ctx, i, ink, strength) {
 /** Landing: a ripple on the floor and a few flecks thrown up from the contact point. */
 function drawDust(ctx, i, ink) {
   const d = frames[i].land;
-  if (!d) return;
+  if (!d || !style.dust) return;
   const t = d.age / 0.45;
   if (t > 1) return;
   const x0 = d.fx - d.moved;
@@ -469,8 +487,9 @@ function drawBelts(ctx, i, joint, ink, alpha) {
       return project(w.x, w.y, w.z);
     });
     ctx.globalAlpha = alpha;
-    ctx.lineWidth = 1.7 * PX;
+    ctx.lineWidth = (style.beltTeeth ? 1.7 : 1.5) * PX;
     polyline(ctx, pts);
+    if (!style.beltTeeth) continue;
     let len = 0;
     for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     // Teeth that run with the joint.
@@ -482,16 +501,6 @@ function drawBelts(ctx, i, joint, ink, alpha) {
     polyline(ctx, pts);
     ctx.setLineDash([]);
   }
-}
-
-function drawLabel(ctx, text, ink, alpha) {
-  if (!text) return;
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = ink;
-  ctx.font = `${Math.round(FH * 0.034)}px "Space Mono", monospace`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText(text, FW * 0.97, FH * 0.035);
 }
 
 // ---------- Frames ----------
@@ -584,7 +593,6 @@ only.forEach((i, n) => {
     drawForce(ctx, i, accent); // behind the leg, so it grows out of the foot
     drawModel(ctx, i, colour);
     drawDust(ctx, i, ink);
-    drawLabel(ctx, frames[i].label, ink, colour ? 0.95 : 0.6);
     sheet.drawImage(ctx.canvas, (n % cols) * FW, Math.floor(n / cols) * FH);
   }
 });
@@ -592,6 +600,6 @@ only.forEach((i, n) => {
 window.__result = {
   outline: sheets.outline.canvas.toDataURL('image/webp', cfg.output.quality),
   colored: sheets.colored.canvas.toDataURL('image/webp', cfg.output.quality),
-  meta: { frames: only.length, cols, rows, fps, frameWidth: FW, frameHeight: FH, ...(sequence ? { sequence } : {}) },
-  info: { frames: N, played: sequence?.length ?? N, seconds: (sequence?.length ?? N) / fps, hopFrames: hop.hopFrames, ...hop.info },
+  meta: { frames: only.length, cols, rows, fps, frameWidth: FW, frameHeight: FH, sequence, ...(labels.length ? { labels } : {}) },
+  info: { frames: N, played: sequence.length, seconds: sequence.length / fps, hopFrames: hop.hopFrames, ...hop.info },
 };
