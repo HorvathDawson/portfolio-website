@@ -38,6 +38,11 @@ the software that runs them. **[Visit the site →](https://dawsonhorvath.com)**
 - **SEO and sharing**: per-page titles and descriptions, share images and a sitemap,
   generated at build time.
 
+Loading: `index.html` carries the header frame and the introduction, so both show before the app's
+script arrives. `src/boot.js` retries files lost to a dropped connection. The build writes
+`dist/_headers`, which lets browsers keep hashed files for good and pictures for a week, so rename a
+picture when you redraw it.
+
 ## Running it locally
 
 ```sh
