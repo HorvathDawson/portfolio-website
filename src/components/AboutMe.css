@@ -193,7 +193,7 @@
   animation: spark-rise 2.5s infinite ease-out 0s;
 }
 .spark-2 {
-  left: min(55%, 100% - 450px);
+  left: 55%;
   animation: spark-rise 3s infinite ease-out 0.8s;
 }
 .spark-3 {
