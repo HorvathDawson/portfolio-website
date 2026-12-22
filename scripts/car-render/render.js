@@ -1,11 +1,11 @@
-// Renders the Austin A40 from its CAD (meshes packed by scripts/car-render/pack-a40.py)
+// Renders the Austin A40 from its CAD (meshes packed by scripts/car-render/pack-current.py)
 // in the site's two art styles: white line art, and #361c7d fill with
 // pink-purple-blue gradient lines. Driven by scripts/render-car.mjs in headless Chromium.
 //
 // ?mode=still      one frame from the configured camera
 // ?mode=turntable  the car turns once on the spot
 // ?mode=xray       the body fades to a ghost, showing frame, suspension and engine
-// ?mode=exploded   body lifts off, wheels and suspension slide out, then settle back
+// ?mode=exploded   the car comes apart in the units of the Onshape layouts, then settles back
 // ?mode=drive      side view on a scrolling road, with a little body bob
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -21,6 +21,8 @@ const shot = cfg.shots[params.get('shot') ?? 'side'];
 const FW = Number(params.get('w') ?? cfg.frameWidth);
 const FH = Number(params.get('h') ?? cfg.frameHeight);
 const N = mode === 'still' ? 1 : Number(params.get('frames') ?? 36);
+// Draw only the first frames of the loop, e.g. the way out when the page plays them backwards for the way in.
+const COUNT = Math.min(N, Number(params.get('only') ?? N));
 const SS = 2;
 const W = FW * SS;
 const H = FH * SS;
@@ -39,9 +41,15 @@ const groups = {};
 const lines = [];
 const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.75, metalness: 0.1 });
 const normalMat = new THREE.MeshNormalMaterial();
-// Scanned meshes write alpha 0 in the normal pass, so the edge shader can trace them with their own,
-// stricter thresholds (scan grain and overlapping shells otherwise turn into speckle).
-const scanNormalMat = new THREE.MeshNormalMaterial({ opacity: 0 });
+// Scanned meshes write a low alpha in the normal pass, so the edge shader can trace them with their own
+// thresholds. Each one gets its own value, so the seam between two panels is drawn even where they sit flush.
+const scanNormalMats = {};
+const scanNormalMat = (name) =>
+  (scanNormalMats[name] ??= new THREE.MeshNormalMaterial({
+    opacity: 0.03 * (Object.keys(scanNormalMats).length + 1),
+    transparent: true,
+    blending: THREE.NoBlending,
+  }));
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const lineMat = new LineMaterial({ color: '#ffffff', linewidth: 0.8 * SS });
 lineMat.resolution.set(W, H);
@@ -280,6 +288,7 @@ const edgeQuad = new THREE.Mesh(
           float ed = scan ? scanDepth : edgeDepth;
           float ne = scan ? scanNormal : normalEdge;
           e = max(e, smoothstep(ed * 0.5, ed, abs(lin(d) - lin(d2))));
+          if (max(nc.a, nc2.a) < 0.5) e = max(e, step(0.015, abs(nc.a - nc2.a)));
           e = max(e, smoothstep(ne, ne + 0.25, length(n - n2)) * step(d, 0.999999));
         }
         gl_FragColor = vec4(vec3(e), e);
@@ -305,7 +314,7 @@ function lineArt(names) {
   for (const l of lines) l.visible = false;
   for (const g of Object.values(groups)) {
     g.mesh.userData.mat = g.mesh.material;
-    g.mesh.material = g.cfg.scan ? scanNormalMat : normalMat;
+    g.mesh.material = g.cfg.scan ? scanNormalMat(g.cfg.name) : normalMat;
   }
   renderer.setRenderTarget(normalTarget);
   renderer.clear();
@@ -432,8 +441,8 @@ function drawGround(ctx, u) {
 
 // ---------- Frames ----------
 
-const cols = Math.min(N, Math.max(1, Math.floor(8192 / FW)));
-const rows = Math.ceil(N / cols);
+const cols = Number(params.get('cols') ?? Math.min(COUNT, Math.max(1, Math.floor(8192 / FW))));
+const rows = Math.ceil(COUNT / cols);
 const outSheet = canvas(FW * cols, FH * rows);
 const colSheet = canvas(FW * cols, FH * rows);
 const gradient = (ctx) => {
@@ -449,7 +458,7 @@ function tint(c) {
   return c;
 }
 
-for (let i = 0; i < N; i++) {
+for (let i = 0; i < COUNT; i++) {
   const u = pose(i);
   const a = bodyAlpha(i);
   const ox = (i % cols) * FW;

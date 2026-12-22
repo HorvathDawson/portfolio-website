@@ -1,4 +1,4 @@
-// Renders the Austin A40 from its packed CAD meshes (scripts/car-render/model/*.stl, kept out of git).
+// Renders the Austin A40 from its packed CAD meshes (scripts/car-render/model-current/*.stl, kept out of git).
 //   node scripts/render-car.mjs --mode still --shot threequarter --out /tmp/a40-out [--frames 36] [--w 640 --h 400]
 // Writes <out>/a40-<mode>-<shot>-{outline,colored}.png (sprite sheets when frames > 1) and a meta JSON.
 import { createServer } from 'node:http';
@@ -18,7 +18,7 @@ const mode = arg('mode', 'still');
 const shot = arg('shot', 'threequarter');
 const out = resolve(arg('out', '/tmp/a40-out'));
 const query = new URLSearchParams({ config: `/${config}`, mode, shot });
-for (const k of ['frames', 'w', 'h', 'variant']) if (arg(k)) query.set(k, arg(k));
+for (const k of ['frames', 'only', 'cols', 'w', 'h', 'variant']) if (arg(k)) query.set(k, arg(k));
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 const server = createServer(async (req, res) => {
