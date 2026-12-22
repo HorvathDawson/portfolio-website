@@ -66,3 +66,10 @@ set `planarizer.enabled` to false to drop it.
 
 3. Tune `gait` (stride, step height, crouch, knee direction) and `camera` (yaw, pitch)
    and render again.
+
+## Hopping version (draft, not used by the site yet)
+
+`render-hop.html` + `render-hop.js` + `hop-motion.js`, set up by `hop.config.json`, redraw the
+leg as a hopper with see-through covers. `motion` is `hop` (one looping hop) or `learning` (the
+story). They use the split `-cover`/`-belt`/`-drive` STLs from `prepare-monopod.mjs`.
+`render-leg-walk.mjs` still opens the walking version.
