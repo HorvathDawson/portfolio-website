@@ -7,7 +7,9 @@ import { NotFound } from './components/NotFound.tsx'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary.tsx'
 import { PageLoader } from './components/SlimeLoader.tsx'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!
+root.dataset.ready = 'true' // the app's script arrived (see boot.js)
+createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <RouteErrorBoundary>

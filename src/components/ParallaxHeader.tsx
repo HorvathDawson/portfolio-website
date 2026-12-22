@@ -18,6 +18,17 @@ const layerSpeeds = parallaxLayers.map((_, index) => speedAt(index));
 /** The paraglider (?ideas) flies between layers 0 (the clouds) and 1 (the big mountain). */
 const GLIDER_DEPTH = 0.5;
 
+/** Layers ready this soon after the app starts were already in the browser: show them without the fade. */
+const INSTANT_MS = 250;
+
+/**
+ * Resolves once the layer can be painted. decode() also waits for the
+ * download; a layer whose download fails is tried again (boot.js), so wait
+ * for that.
+ */
+const layerReady = (img: HTMLImageElement | null) =>
+  img?.decode().catch(() => (img.complete && img.naturalWidth ? undefined : new Promise((resolve) => img.addEventListener('load', resolve, { once: true }))));
+
 /** Longest the placeholder stays up after the tab comes back. */
 const RESUME_TIMEOUT_MS = 1500;
 
@@ -44,6 +55,7 @@ export const ParallaxHeader: React.FC = () => {
   const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
   const gliderRef = useRef<HTMLDivElement>(null);
   const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [instant, setInstant] = useState(false);
   const [resuming, setResuming] = useState(false);
   const [ideas] = useState(showIdeas);
   const [fetchPriority] = useState<'high' | 'low'>(() =>
@@ -54,10 +66,11 @@ export const ParallaxHeader: React.FC = () => {
     let cancelled = false;
     const timer = setTimeout(() => setLoadState((s) => (s === 'loading' ? 'revealed' : s)), REVEAL_TIMEOUT_MS);
 
-    // decode() also waits for the download; a failed layer shouldn't block the rest.
-    Promise.all(imgRefs.current.map((img) => img?.decode().catch(() => {}))).then(() => {
+    const start = performance.now();
+    Promise.all(imgRefs.current.map(layerReady)).then(() => {
       if (cancelled) return;
       clearTimeout(timer);
+      setInstant(performance.now() - start < INSTANT_MS);
       setLoadState('complete');
     });
 
@@ -117,6 +130,7 @@ export const ParallaxHeader: React.FC = () => {
           'parallax-frame',
           loadState !== 'loading' && 'is-revealed',
           loadState === 'complete' && 'is-complete',
+          instant && 'is-instant',
           resuming && 'is-resuming',
         ].filter(Boolean).join(' ')}
       >

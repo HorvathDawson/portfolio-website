@@ -1,12 +1,66 @@
 // Build-time plugins: home-page header preloads, <head> metadata, sitemap.
-import type { Plugin } from 'vite'
-import { HEADER_SIZES, HEADER_TILE, HEADER_HIGH_PRIORITY_MEDIA, headerSrcSet, parallaxLayers } from './src/data/content'
+import fs from 'node:fs'
+import path from 'node:path'
+import { transformWithEsbuild, type Plugin } from 'vite'
+import { aboutMeContent, HEADER_SIZES, HEADER_TILE, HEADER_HIGH_PRIORITY_MEDIA, headerSrcSet, parallaxLayers } from './src/data/content'
 import {
   GITHUB_URL, HOME_DESCRIPTION, LINKEDIN_URL, PAPR_PATH, RESUME_GENERATOR_PATH, HOME_TITLE, OG_IMAGE, SHARE_DESCRIPTION, SHARE_TITLE, SITE_NAME, SITE_URL, absoluteUrl,
 } from './src/data/site'
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** Inlines src/boot.js (retries for dropped connections) at the top of <head>. */
+export function bootScript(): Plugin {
+  return {
+    name: 'boot-script',
+    async transformIndexHtml(html) {
+      const { code } = await transformWithEsbuild(fs.readFileSync('src/boot.js', 'utf8'), 'boot.js', { minify: true, target: 'es2019' })
+      return html.replace('<!-- boot-script -->', () => `<script>${code.trim()}</script>`)
+    },
+  }
+}
+
+/**
+ * The introduction as plain HTML, so it can be read before the app's script
+ * arrives. Same markup as AboutMe.tsx, which replaces it in place. The tent
+ * and logs are left to the app: here they would hold back its script and the
+ * header art on a slow connection.
+ */
+export function bootAbout(): Plugin {
+  const { title, description } = aboutMeContent
+  const about = `<div class="main-content home"><section class="about-section">
+          <div class="gradient-layer"></div>
+          <div class="about-content">
+            <h1 class="about-title">${escapeHtml(title)}</h1>
+            <div class="about-description">${description.split('\n\n').map((p) => `<p class="about-paragraph">${escapeHtml(p)}</p>`).join('')}</div>
+          </div>
+        </section></div>`
+  return { name: 'boot-about', transformIndexHtml: (html) => html.replace('<!-- boot-about -->', () => about) }
+}
+
+/**
+ * dist/_headers: how long browsers keep each file (Cloudflare's default is to
+ * ask about every file again on every visit).
+ * - build/ files have a hash in their name: kept for good.
+ * - pictures and recordings: used straight from the browser's copy for a
+ *   week, and refreshed behind the scenes. Rename a file when its content
+ *   changes, or returning visitors see the old one once more.
+ */
+export function cacheHeaders(): Plugin {
+  return {
+    name: 'cache-headers',
+    apply: 'build',
+    writeBundle({ dir }) {
+      const soft = 'public, max-age=600, stale-while-revalidate=604800'
+      const rules = [
+        ['/assets/build/*', 'public, max-age=31536000, immutable'],
+        ...['webp', 'png', 'svg', 'jpg', 'mp4'].map((ext) => [`/assets/*.${ext}`, soft]),
+      ]
+      fs.writeFileSync(path.join(dir!, '_headers'), rules.map(([p, v]) => `${p}\n  Cache-Control: ${v}\n`).join(''))
+    },
+  }
+}
 
 /**
  * Preload the parallax header (high priority on desktop), but only on the home page
