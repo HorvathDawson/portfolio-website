@@ -2,13 +2,13 @@
  "output": {
   "dir": "public/assets/projects/opensim2real",
   "name": "leg-hop",
-  "frameWidth": 576,
-  "frameHeight": 450,
-  "fps": 20,
+  "frameWidth": 528,
+  "frameHeight": 412,
+  "fps": 18,
   "quality": 0.86,
   "supersample": 2,
   "meta": null,
-  "cols": 14
+  "cols": 15
  },
  "model": {
   "up": [
@@ -45,6 +45,11 @@
    0,
    0,
    0
+  ],
+  "boomEnd": [
+   0,
+   1845,
+   449
   ]
  },
  "motion": "learning",

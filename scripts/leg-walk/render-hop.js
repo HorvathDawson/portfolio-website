@@ -59,9 +59,15 @@ const scene = new THREE.Scene();
 const boomJoint = new THREE.Group();
 boomJoint.position.copy(hub);
 scene.add(boomJoint);
+// The body can turn about the end of the boom (the project's "free hip" set-up;
+// this CAD clamps it), which is what lets the leg pitch over forwards.
+const boomEnd = P(m.boomEnd);
+const bodyPitch = new THREE.Group();
+bodyPitch.position.copy(boomEnd).sub(hub);
+boomJoint.add(bodyPitch);
 const base = new THREE.Group();
-base.position.copy(hub).negate();
-boomJoint.add(base);
+base.position.copy(boomEnd).negate();
+bodyPitch.add(base);
 const thighJoint = new THREE.Group();
 base.add(thighJoint);
 const kneeJoint = new THREE.Group();
@@ -140,7 +146,7 @@ const labels = []; // [step, text] wherever the counter changes
   played.frames.forEach((q, step) => {
     if (q.label && q.label !== labels.at(-1)?.[1]) labels.push([step, q.label]);
     const extras = style.trail || style.dust || style.force ? step : '';
-    const key = [q.hipY / L, q.t1, q.t2, lap(q.travel) / L].map((n) => n.toFixed(3)).join() + extras;
+    const key = [q.hipY / L, q.t1, q.t2, lap(q.travel) / L].map((n) => n.toFixed(3)).join() + extras + JSON.stringify([q.pitch?.toFixed(2), q.knocked && [q.knocked.n - Math.floor(q.travel / strideLength), q.knocked.lean], q.dissolve && [q.dissolve.w, step]]);
     if (!seen.has(key)) seen.set(key, frames.push(q) - 1);
     sequence.push(seen.get(key));
   });
@@ -153,12 +159,25 @@ function boomPitchFor(y) {
   const a = Math.acos(THREE.MathUtils.clamp((y - hub.y) / rho, -1, 1));
   return [a - phi, -a - phi].map((t) => Math.atan2(Math.sin(t), Math.cos(t))).sort((p, q) => Math.abs(p) - Math.abs(q))[0];
 }
-function pose(i) {
-  const q = frames[i];
+let q0; // the pose being drawn
+function pose(i, q = frames[i]) {
+  q0 = q;
   boomJoint.rotation.x = boomPitchFor(q.hipY);
-  thighJoint.rotation.z = q.t1 - thigh0;
-  kneeJoint.rotation.z = q.t2 - shin0 - (q.t1 - thigh0);
-  scene.updateMatrixWorld(true);
+  bodyPitch.rotation.z = q.pitch;
+  // The boom's tilt leans the leg a little out of its plane, so re-aim it until
+  // the foot really is where the motion wants it (on the floor, not in it).
+  let { t1, t2 } = q;
+  let [x, y] = [q.fx, q.fy];
+  for (let k = 0; ; k++) {
+    thighJoint.rotation.z = t1 - thigh0 - q.pitch;
+    kneeJoint.rotation.z = t2 - shin0 - (t1 - thigh0);
+    scene.updateMatrixWorld(true);
+    if (k === 3) break;
+    const at = kneeJoint.localToWorld(foot.clone().sub(knee));
+    x += q.fx - at.x;
+    y += q.fy - at.y;
+    ({ t1, t2 } = hop.ik(q.hipY, x, y));
+  }
 }
 
 // ---------- Camera ----------
@@ -317,7 +336,7 @@ function polyline(ctx, pts) {
 }
 
 function drawFloor(ctx, i, ink) {
-  const turn = frames[i].travel / trackR;
+  const turn = q0.travel / trackR;
   const step = (2 * Math.PI) / HOPS_PER_LAP;
   const near = (phi) => Math.max(0, Math.cos(phi));
   ctx.strokeStyle = ink;
@@ -352,35 +371,51 @@ function drawFloor(ctx, i, ink) {
 function drawCacti(ctx, i, ink) {
   if (!style.cacti) return;
   const step = (2 * Math.PI) / HOPS_PER_LAP;
-  const turn = (frames[i].travel - cfg.hop.cactusAt * strideLength) / trackR;
+  const turn = (q0.travel - cfg.hop.cactusAt * strideLength) / trackR;
   ctx.fillStyle = ink;
   const h = style.cactusHeight * L;
-  for (let k = -3; k <= 3; k++) {
-    const phi = k * step - (turn % step);
+  const first = Math.round(turn / step);
+  for (let n = first - 3; n <= first + 3; n++) {
+    const phi = n * step - turn;
     const [bx, by] = ring(phi);
     const [, ty] = ring(phi, trackR, groundY + h);
     const cell = (by - ty) / CACTUS.length;
+    const lean = q0.knocked?.n === n ? 1.3 * q0.knocked.lean ** 2 : 0;
+    const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
     ctx.globalAlpha = 0.9 * Math.max(0, Math.cos(phi)) ** 10;
     ctx.beginPath();
     CACTUS.forEach((row, y) => [...row].forEach((ch, x) => {
-      if (ch === '#') ctx.rect(bx + (x - row.length / 2) * cell, by - (CACTUS.length - y) * cell, cell + 0.25, cell + 0.25);
+      if (ch !== '#') return;
+      const [px, py, w] = [(x - row.length / 2) * cell, -(CACTUS.length - y) * cell, cell + 0.25];
+      [[px, py], [px + w, py], [px + w, py + w], [px, py + w]].forEach(([a, b], k) =>
+        ctx[k ? 'lineTo' : 'moveTo'](bx + a * cos - b * sin, by + a * sin + b * cos));
+      ctx.closePath();
     }));
     ctx.fill();
   }
 }
 
 function drawShadow(ctx, i, ink, strength) {
-  const q = frames[i];
+  const q = q0;
   const lift = Math.max(0, (q.fy - groundY) / L);
   const r = (0.07 + 0.05 * lift) * L;
   ctx.fillStyle = ink;
   ctx.globalAlpha = strength * (1 - 0.7 * Math.min(1, lift * 2));
-  ctx.beginPath();
-  for (let k = 0; k <= 40; k++) {
-    const a = (k / 40) * 2 * Math.PI;
-    ctx.lineTo(...project(q.fx + 1.3 * r * Math.cos(a), groundY, foot.z + r * Math.sin(a)));
+  const blob = (x, z, rx, rz) => {
+    ctx.beginPath();
+    for (let k = 0; k <= 40; k++) {
+      const a = (k / 40) * 2 * Math.PI;
+      ctx.lineTo(...project(x + rx * Math.cos(a), groundY, z + rz * Math.sin(a)));
+    }
+    ctx.fill();
+  };
+  blob(q.fx, foot.z, 1.3 * r, r);
+  // The body only shades the floor once it is close to it.
+  const low = 1 - (q.hipY - groundY) / (0.6 * L);
+  if (low > 0) {
+    ctx.globalAlpha = strength * low;
+    blob(0.02 * L, 0, 0.24 * L, 0.16 * L);
   }
-  ctx.fill();
 }
 
 /** Landing: a ripple on the floor and a few flecks thrown up from the contact point. */
@@ -475,9 +510,9 @@ for (const b of BELTS) {
   b.pts = pts.map(([x, z]) => P([x, b.y, z]));
 }
 function drawBelts(ctx, i, joint, ink, alpha) {
-  const q = frames[i];
+  const q = q0;
   const obj = joint === 'hip' ? base : thighJoint;
-  const angle = joint === 'hip' ? q.t1 - thigh0 : q.t2 - shin0 - (q.t1 - thigh0);
+  const angle = joint === 'hip' ? q.t1 - thigh0 - q.pitch : q.t2 - shin0 - (q.t1 - thigh0);
   ctx.strokeStyle = ink;
   ctx.lineJoin = 'round';
   for (const b of BELTS) {
@@ -576,24 +611,37 @@ const only = params.get('frames')?.split(',').map(Number) ?? frames.map((_, i) =
 const cols = Math.min(only.length, Math.floor(8192 / FW), cfg.output.cols ?? 99);
 const rows = Math.ceil(only.length / cols);
 const sheets = { outline: makeCanvas(FW * cols, FH * rows), colored: makeCanvas(FW * cols, FH * rows) };
+function drawFrame(i, colour) {
+  const ctx = makeCanvas();
+  const floor = makeCanvas();
+  const ink = colour ? gradient(floor) : '#ffffff';
+  const accent = colour ? col.accent : '#ffffff';
+  drawFloor(floor, i, ink);
+  drawShadow(floor, i, colour ? '#7a4dff' : '#ffffff', colour ? 0.45 : 0.16);
+  drawCacti(floor, i, ink);
+  drawTrail(floor, i, accent);
+  vignette(floor);
+  ctx.drawImage(floor.canvas, 0, 0);
+  drawForce(ctx, i, accent); // behind the leg, so it grows out of the foot
+  drawModel(ctx, i, colour);
+  drawDust(ctx, i, ink);
+  return ctx.canvas;
+}
 only.forEach((i, n) => {
-  pose(i);
+  const { dissolve } = frames[i];
   for (const [kind, sheet] of Object.entries(sheets)) {
-    const colour = kind === 'colored';
-    const ctx = makeCanvas();
-    const floor = makeCanvas();
-    const ink = colour ? gradient(floor) : '#ffffff';
-    const accent = colour ? col.accent : '#ffffff';
-    drawFloor(floor, i, ink);
-    drawShadow(floor, i, colour ? '#7a4dff' : '#ffffff', colour ? 0.45 : 0.16);
-    drawCacti(floor, i, ink);
-    drawTrail(floor, i, accent);
-    vignette(floor);
-    ctx.drawImage(floor.canvas, 0, 0);
-    drawForce(ctx, i, accent); // behind the leg, so it grows out of the foot
-    drawModel(ctx, i, colour);
-    drawDust(ctx, i, ink);
-    sheet.drawImage(ctx.canvas, (n % cols) * FW, Math.floor(n / cols) * FH);
+    const at = [(n % cols) * FW, Math.floor(n / cols) * FH];
+    pose(i);
+    sheet.globalAlpha = 1 - (dissolve?.w ?? 0);
+    sheet.drawImage(drawFrame(i, kind === 'colored'), ...at);
+    if (dissolve) {
+      pose(i, dissolve.to);
+      sheet.globalAlpha = dissolve.w;
+      sheet.globalCompositeOperation = 'lighter';
+      sheet.drawImage(drawFrame(i, kind === 'colored'), ...at);
+      sheet.globalCompositeOperation = 'source-over';
+    }
+    sheet.globalAlpha = 1;
   }
 });
 
