@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { ContactLinks } from './ContactLinks';
 import './ContactForm.css';
 
@@ -23,16 +23,25 @@ declare global {
 let turnstileReady: Promise<Turnstile> | null = null;
 
 function loadTurnstile(): Promise<Turnstile> {
-  turnstileReady ??= new Promise((resolve) => {
+  turnstileReady ??= new Promise((resolve, reject) => {
     window[TURNSTILE_ONLOAD] = () => resolve(window.turnstile!);
     const script = document.createElement('script');
     script.src = `https://challenges.cloudflare.com/turnstile/v0/api.js?onload=${TURNSTILE_ONLOAD}&render=explicit`;
     script.async = true;
     script.defer = true;
+    // Offline, or blocked by an extension: forget it, so the next try loads it again.
+    script.onerror = () => {
+      script.remove();
+      turnstileReady = null;
+      reject(new Error('Turnstile failed to load'));
+    };
     document.head.appendChild(script);
   });
   return turnstileReady;
 }
+
+const VERIFY_FAILED = 'The spam check could not load. Check your connection or ad blocker and press Submit again, or use the email link above.';
+const SEND_FAILED = 'Your message could not be sent. Check your connection and try again.';
 
 interface ContactFormData {
   fullName: string;
@@ -52,6 +61,15 @@ export const ContactForm: React.FC = () => {
 
   const turnstileRef = useRef<HTMLDivElement>(null);
   const turnstileWidgetId = useRef<string | null>(null);
+  const thanksRef = useRef<HTMLDivElement>(null);
+
+  /** Loads Turnstile and draws its widget (once). Rejects if the script can't be loaded. */
+  const showTurnstile = useCallback(async () => {
+    const turnstile = await loadTurnstile();
+    const container = turnstileRef.current;
+    if (!container || turnstileWidgetId.current !== null) return;
+    turnstileWidgetId.current = turnstile.render(container, { sitekey: TURNSTILE_SITE_KEY, theme: 'light' });
+  }, []);
 
   // The form sits at the bottom of the page, so only fetch Turnstile once
   // the form is getting close to the viewport.
@@ -59,22 +77,18 @@ export const ContactForm: React.FC = () => {
     const container = turnstileRef.current;
     if (!container) return;
 
-    let cancelled = false;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      loadTurnstile().then((turnstile) => {
-        if (cancelled || turnstileWidgetId.current !== null) return;
-        turnstileWidgetId.current = turnstile.render(container, { sitekey: TURNSTILE_SITE_KEY, theme: 'light' });
-      });
+      showTurnstile().catch(() => {}); // submitting tries again and says so
     }, { rootMargin: '800px' });
     observer.observe(container);
 
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
-  }, []);
+    return () => observer.disconnect();
+  }, [showTurnstile]);
+
+  // The form is replaced by the thank-you note, so move focus there (screen readers read it out).
+  useEffect(() => { if (isSubmitted) thanksRef.current?.focus(); }, [isSubmitted]);
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -91,6 +105,14 @@ export const ContactForm: React.FC = () => {
     e.preventDefault();
     setError(null);
 
+    if (turnstileWidgetId.current === null) {
+      try {
+        await showTurnstile();
+      } catch {
+        setError(VERIFY_FAILED);
+        return;
+      }
+    }
     const widgetId = turnstileWidgetId.current;
     const token = widgetId !== null ? window.turnstile?.getResponse(widgetId) : undefined;
     if (!token) {
@@ -100,16 +122,17 @@ export const ContactForm: React.FC = () => {
 
     setIsSending(true);
     try {
+      // fetch rejects only when the request never got through (offline, blocked).
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: formData.fullName, email: formData.email, message: formData.message, token }),
-      });
+      }).catch(() => { throw new Error(SEND_FAILED); });
       const result = await res.json().catch(() => ({})) as { ok?: boolean; error?: string };
-      if (!res.ok || !result.ok) throw new Error(result.error ?? 'There was an error submitting the form.');
+      if (!res.ok || !result.ok) throw new Error(result.error ?? SEND_FAILED);
       setIsSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'There was an error submitting the form.');
+      setError(err instanceof Error ? err.message : SEND_FAILED);
       // Turnstile tokens are single-use, so a retry needs a fresh one.
       if (widgetId !== null) window.turnstile?.reset(widgetId);
     } finally {
@@ -119,7 +142,7 @@ export const ContactForm: React.FC = () => {
 
   if (isSubmitted) {
     return (
-      <div className="contact-thanks" role="status" aria-live="polite">
+      <div className="contact-thanks" ref={thanksRef} tabIndex={-1}>
         <h2>Thank you!</h2>
         <p>Your submission has been processed.</p>
       </div>

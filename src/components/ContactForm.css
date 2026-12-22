@@ -7,6 +7,10 @@
   text-align: center;
 }
 
+.contact-thanks:focus {
+  outline: none;
+}
+
 @media screen and (max-width: 991px) {
   .contact-section,
   .contact-thanks {
