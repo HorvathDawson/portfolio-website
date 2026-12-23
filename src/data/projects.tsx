@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { LayeredArt } from '../components/visuals/LayeredArt';
-import { WalkingLeg } from '../components/visuals/SpinningLeg';
+import { HoppingLeg } from '../components/visuals/SpinningLeg';
 import { LaptopWithScreen } from '../components/visuals/LaptopWithScreen';
 import { lidTransform } from '../components/visuals/laptopLid';
 import { A40Exploded } from '../components/visuals/A40Exploded';
@@ -61,7 +61,7 @@ export const projects: Project[] = [
     description: 'OpenSim2Real is an open-source project building a simple, inexpensive platform for Sim2Real robotics research.',
     link: 'https://opensim2real.github.io/os2r-superbuild/docs/index.html',
     buttonText: 'Explore More',
-    visual: <WalkingLeg />,
+    visual: <HoppingLeg />,
   },
   {
     id: 'garage',

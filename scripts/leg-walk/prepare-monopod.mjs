@@ -72,9 +72,6 @@ for (const i of leg.ids) {
   else if (b.diag >= 20) links[`${b.c[2] > 425 ? 'base' : 'thigh'}-${kindOf(i, b)}`].push(i);
 }
 
-// render.js (the walking version) still wants each of these links in one file.
-for (const l of ['base', 'thigh']) links[l] = ['cover', 'belt', 'drive'].flatMap((kind) => links[`${l}-${kind}`]);
-
 function stl(ids) {
   const tris = ids.reduce((s, i) => s + res.meshes[i].index.array.length / 3, 0);
   const buf = Buffer.alloc(84 + tris * 50);

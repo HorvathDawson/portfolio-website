@@ -1,9 +1,9 @@
-// Renders the walking-leg sprite strips for the OpenSim2Real card.
+// Renders the hopping-leg sprite sheets for the OpenSim2Real card.
 //   npm install --no-save playwright && npx playwright install chromium   (once)
 //   node scripts/render-leg-walk.mjs [--config scripts/leg-walk/leg.config.json] [--frames-dir /tmp/leg-frames]
 // Serves the repo over a local HTTP server, runs scripts/leg-walk/render.html in
-// headless Chromium (three.js, plus occt-import-js for STEP files), and writes
-// <name>-outline-spritesheet.webp and <name>-colored-spritesheet.webp.
+// headless Chromium (three.js), and writes <name>-outline.webp and
+// <name>-colored.webp.
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize, relative, resolve } from 'node:path';
@@ -40,7 +40,7 @@ try {
   page.on('pageerror', (e) => (failure = e));
   page.on('console', (m) => m.type() === 'error' && console.error('[page]', m.text()));
   await page.goto(`http://127.0.0.1:${port}/scripts/leg-walk/render.html?config=/${configPath}`);
-  await page.waitForFunction(() => window.__result, null, { timeout: 600_000, polling: 500 }).catch((e) => {
+  await page.waitForFunction(() => window.__result, null, { timeout: 1_800_000, polling: 500 }).catch((e) => {
     throw failure ?? e;
   });
   const { outline, colored, meta, info } = await page.evaluate(() => window.__result);
@@ -48,15 +48,15 @@ try {
   await mkdir(outDir, { recursive: true });
   const decode = (url) => Buffer.from(url.split(',')[1], 'base64');
   for (const [kind, url] of [['outline', outline], ['colored', colored]]) {
-    const file = join(outDir, `${config.output.name}-${kind}-spritesheet.webp`);
+    const file = join(outDir, `${config.output.name}-${kind}.webp`);
     await writeFile(file, decode(url));
     console.log(`wrote ${relative(root, file)} (${(decode(url).length / 1024).toFixed(0)} KB)`);
   }
   if (config.output.meta) {
-    await writeFile(join(root, config.output.meta), `${JSON.stringify(meta, null, 2)}\n`);
-    console.log(`wrote ${config.output.meta}`, meta);
+    await writeFile(join(root, config.output.meta), `${JSON.stringify(meta)}\n`);
+    console.log(`wrote ${config.output.meta}`);
   }
-  console.log(info.placeholder ? 'Rendered the PLACEHOLDER leg (no parts in the config yet).' : 'Rendered the leg model.', info);
+  console.log('Rendered the leg.', info);
 
   const framesDir = arg('frames-dir');
   if (framesDir) {

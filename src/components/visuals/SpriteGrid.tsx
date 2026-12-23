@@ -12,6 +12,8 @@ export interface SpriteGridMeta {
   frameHeight: number;
   /** Play order as sheet frame indices, when the loop reuses frames (default 0..frames-1). */
   sequence?: number[];
+  /** Captions as [step in the play order, text], each shown until the next. */
+  labels?: [number, string][];
 }
 
 interface SpriteGridProps {
@@ -20,8 +22,8 @@ interface SpriteGridProps {
   /** Colour sheet, cross-faded in on hover. */
   colored: string;
   meta: SpriteGridMeta;
-  /** The frame held with reduced motion. */
-  stillFrame: number;
+  /** The step of the play order held with reduced motion. */
+  stillStep: number;
   /** Accessible name; the art is decorative when omitted. */
   label?: string;
 }
@@ -33,9 +35,10 @@ interface SpriteGridProps {
  * only the colour sheet (at full size: half-size sheets looked soft on phones).
  * Playback pauses while the card is off screen.
  */
-export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, meta, stillFrame, label }) => {
-  const { frames, cols, rows, fps, frameWidth, frameHeight, sequence } = meta;
+export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, meta, stillStep, label }) => {
+  const { frames, cols, rows, fps, frameWidth, frameHeight, sequence, labels } = meta;
   const boxRef = useRef<HTMLDivElement>(null);
+  const captionRef = useRef<HTMLSpanElement>(null);
   const layerRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [near, setNear] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -81,26 +84,28 @@ export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, meta, 
   }, []);
 
   useEffect(() => {
-    const show = (i: number) => {
+    const show = (step: number) => {
+      const i = sequence ? sequence[step] : step;
       const x = cols > 1 ? ((i % cols) / (cols - 1)) * 100 : 0;
       const y = rows > 1 ? (Math.floor(i / cols) / (rows - 1)) * 100 : 0;
       for (const layer of layerRefs.current) if (layer) layer.style.backgroundPosition = `${x}% ${y}%`;
+      const caption = labels?.reduce((text, [from, next]) => (from <= step ? next : text), '') ?? '';
+      if (captionRef.current && captionRef.current.textContent !== caption) captionRef.current.textContent = caption;
     };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      show(stillFrame);
+      show(stillStep);
       return;
     }
     if (!visible) return;
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      const step = Math.floor(((now - start) / 1000) * fps) % steps;
-      show(sequence ? sequence[step] : step);
+      show(Math.floor(((now - start) / 1000) * fps) % steps);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [visible, steps, sequence, cols, rows, fps, stillFrame]);
+  }, [visible, steps, sequence, labels, cols, rows, fps, stillStep]);
 
   const aspect = `${frameWidth} / ${frameHeight}`;
   const layer = (src: string, load: boolean): React.CSSProperties => ({
@@ -134,6 +139,7 @@ export const SpriteGrid: React.FC<SpriteGridProps> = ({ outline, colored, meta, 
             className="leg-grid-layer foreground-layer"
             style={{ ...layer(colored, colourReady), opacity: 0, zIndex: 2, pointerEvents: 'none' }}
           />
+          {labels && <span ref={captionRef} className="leg-grid-caption" aria-hidden="true" />}
         </div>
       </div>
     </div>

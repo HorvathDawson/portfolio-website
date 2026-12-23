@@ -1,605 +1,550 @@
-// Renders the OpenSim2Real monopod as two sprite sheets that match the card's
-// other art: white line art (at rest) and the colour version (on hover: deep
-// purple fill with pink-purple-blue gradient lines). Runs in headless Chromium,
-// driven by scripts/render-leg-walk.mjs.
+// Renders the OpenSim2Real monopod hopping round its post as two sprite sheets
+// in the site's card style: white line art (at rest) and colour (on hover).
+// Runs in headless Chromium, driven by scripts/render-leg-walk.mjs.
 //
-// The leg is three rigid links (base, thigh, shin) turning about two parallel
-// joints; motion.js scripts the joint angles and hip height for every frame.
-// The leg is held upright by a planarizer: a boom from the hip housing back to
-// a hinge on a central post. The camera rides with the leg, so instead of the
-// leg circling the post, the floor turns under it: the foot's track and the
-// floor-fixed base plate of the post rotate, while the boom pitches as the hip
-// rises and falls.
+// The leg is three rigid links; the boom pitches about its hinge on the post as
+// the hip rises and falls. The camera rides with the leg, so the floor turns
+// under it. The picture is built in layers, back to front, because that is what
+// lets the printed covers be drawn see-through over the motors and belts:
+//   floor, post, boom, hip insides, hip covers, thigh insides, thigh covers, shin.
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeMotion } from './motion.js';
+import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeHop } from './motion.js';
 
 const params = new URLSearchParams(location.search);
-const cfg = await (await fetch(params.get('config') ?? './leg.config.json')).json();
-
-const SS = 2; // supersampling: render at 2x, draw into the sheet at 1x
-const { frameWidth: FW, frameHeight: FH } = cfg.output;
+const cfg = await (await fetch(params.get('config'))).json();
+const { frameWidth: FW, frameHeight: FH, fps } = cfg.output;
+const style = cfg.style;
+const SS = cfg.output.supersample ?? 3;
 const W = FW * SS;
 const H = FH * SS;
+const PX = FW / 480; // line widths are given for a 480 px wide frame
 
-// ---------- Model ----------
+// ---------- Model: CAD (mm) -> walk plane (x forward, y up, z along the boom, hip at 0) ----------
 
-const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-
-/** CAD coordinates -> walk plane: x forward, y up, z the joint axis. */
-function basisMatrix(forward, up) {
-  const f = v3(forward).normalize();
-  const u = v3(up).normalize();
-  const z = new THREE.Vector3().crossVectors(f, u).normalize();
-  return new THREE.Matrix4().set(
-    f.x, f.y, f.z, 0,
-    u.x, u.y, u.z, 0,
-    z.x, z.y, z.z, 0,
-    0, 0, 0, 1,
-  );
-}
-
-let occt;
-const stepCache = new Map();
-async function loadStep(url) {
-  if (!stepCache.has(url)) {
-    occt ??= await window.occtimportjs();
-    const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
-    const res = occt.ReadStepFile(buf, null);
-    if (!res.success) throw new Error(`Could not read STEP file ${url}`);
-    stepCache.set(url, res.meshes);
-  }
-  return stepCache.get(url);
-}
-
-/** One part entry -> BufferGeometries in CAD coordinates. */
-async function loadPart(part) {
-  const url = `/${part.file}`;
-  const ext = part.file.split('.').pop().toLowerCase();
-  if (ext === 'stl') {
-    return [new STLLoader().parse(await (await fetch(url)).arrayBuffer())];
-  }
-  if (ext === 'step' || ext === 'stp') {
-    const match = part.match ? new RegExp(part.match, 'i') : null;
-    const meshes = (await loadStep(url)).filter((m) => !match || match.test(m.name ?? ''));
-    if (!meshes.length) throw new Error(`No bodies in ${part.file} match /${part.match}/`);
-    return meshes.map((m) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(m.attributes.position.array, 3));
-      if (m.index) g.setIndex(Array.from(m.index.array));
-      return g.toNonIndexed();
-    });
-  }
-  throw new Error(`Unsupported file type: ${part.file}`);
-}
-
-/** Stand-in leg (metres, already in the walk plane) used until the real CAD is added. */
-function placeholderLeg() {
-  const hip = new THREE.Vector3(0, 0, 0);
-  const knee = new THREE.Vector3(0.12, -0.3, 0);
-  const footCentre = new THREE.Vector3(0.035, -0.6, 0);
-  const footTip = new THREE.Vector3(0.035, -0.622, 0);
-
-  const placed = (geom, x, y, z = 0, rz = 0) => geom.rotateZ(rz).translate(x, y, z);
-  const link = (a, b, r1, r2) => {
-    const d = new THREE.Vector3().subVectors(b, a);
-    const g = new THREE.CylinderGeometry(r2, r1, d.length(), 32, 1);
-    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
-    return placed(g, mid.x, mid.y, 0, Math.atan2(d.y, d.x) - Math.PI / 2);
-  };
-  const joint = (p, r, len) => placed(new THREE.CylinderGeometry(r, r, len, 40).rotateX(Math.PI / 2), p.x, p.y);
-
-  const base = [
-    placed(new THREE.BoxGeometry(0.2, 0.12, 0.08), -0.035, 0.07),
-    placed(new THREE.BoxGeometry(0.28, 0.016, 0.06), -0.035, 0.138),
-    placed(new THREE.BoxGeometry(0.06, 0.06, 0.03), -0.1, 0.06, 0.05),
-    joint(hip, 0.048, 0.13),
-  ];
-  const thigh = [
-    link(hip, knee, 0.034, 0.03),
-    placed(new THREE.BoxGeometry(0.03, 0.18, 0.05), 0.06, -0.15, 0, Math.atan2(knee.y, knee.x) - Math.PI / 2),
-    joint(knee, 0.034, 0.085),
-  ];
-  const shin = [
-    link(knee, footCentre, 0.022, 0.015),
-    new THREE.SphereGeometry(0.022, 32, 16).translate(footCentre.x, footCentre.y, 0),
-  ];
-  return { base, thigh, shin, hip, knee, footTip };
-}
-
-async function loadLeg() {
-  const m = cfg.model;
-  if (!m.parts?.length) return { ...placeholderLeg(), placeholder: true };
-
-  const basis = basisMatrix(m.forward, m.up);
-  const hip = v3(m.hipPivot).applyMatrix4(basis);
-  const toPlane = new THREE.Matrix4().makeTranslation(-hip.x, -hip.y, -hip.z).multiply(basis);
-  const leg = { base: [], thigh: [], shin: [], boom: [], post: [], floor: [] };
-  for (const part of m.parts) {
-    if (!leg[part.link]) throw new Error(`Part ${part.file}: link must be base, thigh, shin, boom, post or floor`);
-    for (const g of await loadPart(part)) leg[part.link].push(g.applyMatrix4(toPlane));
-  }
-  return {
-    ...leg,
-    hip: new THREE.Vector3(),
-    knee: v3(m.kneePivot).applyMatrix4(toPlane),
-    footTip: v3(m.footTip).applyMatrix4(toPlane),
-    hub: m.hubPivot ? v3(m.hubPivot).applyMatrix4(toPlane) : null,
-    groundY: m.groundPoint ? v3(m.groundPoint).applyMatrix4(toPlane).y : null,
-    placeholder: false,
-  };
-}
-
-const leg = await loadLeg();
-const plan = cfg.planarizer ?? { enabled: false };
-// Link lengths in the walk plane (the foot can sit off the hip's plane, along the joint axis).
-const L1 = Math.hypot(leg.knee.x, leg.knee.y);
-const L2 = Math.hypot(leg.footTip.x - leg.knee.x, leg.footTip.y - leg.knee.y);
+const v3 = (a) => new THREE.Vector3(...a);
+const m = cfg.model;
+const f = v3(m.forward).normalize();
+const u = v3(m.up).normalize();
+const s = new THREE.Vector3().crossVectors(f, u);
+const basis = new THREE.Matrix4().set(f.x, f.y, f.z, 0, u.x, u.y, u.z, 0, s.x, s.y, s.z, 0, 0, 0, 0, 1);
+const hip0 = v3(m.hipPivot).applyMatrix4(basis);
+const toPlane = new THREE.Matrix4().makeTranslation(-hip0.x, -hip0.y, -hip0.z).multiply(basis);
+const P = (a) => v3(a).applyMatrix4(toPlane);
+const knee = P(m.kneePivot);
+const foot = P(m.footTip);
+const hub = P(m.hubPivot);
+const groundY = P(m.groundPoint).y;
+const L1 = Math.hypot(knee.x, knee.y);
+const L2 = Math.hypot(foot.x - knee.x, foot.y - knee.y);
 const L = L1 + L2;
-const thigh0 = Math.atan2(leg.knee.y, leg.knee.x);
-const shin0 = Math.atan2(leg.footTip.y - leg.knee.y, leg.footTip.x - leg.knee.x);
+const thigh0 = Math.atan2(knee.y, knee.x);
+const shin0 = Math.atan2(foot.y - knee.y, foot.x - knee.x);
+const trackR = foot.z - hub.z;
 
 // ---------- Scene ----------
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H);
-renderer.setClearColor(0x000000, 0);
+renderer.setClearColor(0, 0);
 renderer.autoClear = false;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const style = cfg.style;
-const bodyMat = new THREE.MeshStandardMaterial({ color: style.body, roughness: 0.7, metalness: 0.1 });
-const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-const normalMat = new THREE.MeshNormalMaterial();
-const creaseMat = new LineMaterial({ color: style.crease ?? '#000000', linewidth: 1.2 * SS, transparent: true, opacity: 0.45 });
-const outlineMat = new LineMaterial({ color: style.outline, linewidth: 1.6 * SS });
-for (const m of [creaseMat, outlineMat]) m.resolution.set(W, H);
+const boomJoint = new THREE.Group();
+boomJoint.position.copy(hub);
+scene.add(boomJoint);
+// The body can turn about the end of the boom (the project's "free hip" set-up;
+// this CAD clamps it), which is what lets the leg pitch over forwards.
+const boomEnd = P(m.boomEnd);
+const bodyPitch = new THREE.Group();
+bodyPitch.position.copy(boomEnd).sub(hub);
+boomJoint.add(bodyPitch);
+const base = new THREE.Group();
+base.position.copy(boomEnd).negate();
+bodyPitch.add(base);
+const thighJoint = new THREE.Group();
+base.add(thighJoint);
+const kneeJoint = new THREE.Group();
+kneeJoint.position.copy(knee);
+thighJoint.add(kneeJoint);
 
-const meshes = [];
-const creases = [];
-function addLink(geoms, parent, offset) {
-  for (const g of geoms) {
-    g.translate(-offset.x, -offset.y, -offset.z);
-    const smooth = toCreasedNormals(g, THREE.MathUtils.degToRad(style.creaseAngle));
-    const mesh = new THREE.Mesh(smooth, bodyMat);
-    parent.add(mesh);
-    meshes.push(mesh);
-    const edges = new THREE.EdgesGeometry(g, style.creaseAngle);
-    const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(edges.attributes.position.array), creaseMat);
+/** Purple body, shaded in soft steps, with a rim light so edges lift off the dark card. */
+const bodyMaterial = (dark, lit, rim) => new THREE.ShaderMaterial({
+  uniforms: { dark: { value: new THREE.Color(dark) }, lit: { value: new THREE.Color(lit) }, rim: { value: new THREE.Color(rim) } },
+  vertexShader: 'varying vec3 n; varying vec3 p; void main(){ n = normalMatrix * normal; vec4 q = modelViewMatrix * vec4(position,1.0); p = q.xyz; gl_Position = projectionMatrix * q; }',
+  fragmentShader: `varying vec3 n; varying vec3 p; uniform vec3 dark; uniform vec3 lit; uniform vec3 rim;
+    void main(){
+      vec3 N = normalize(n); vec3 V = normalize(-p);
+      if (dot(N, V) < 0.0) N = -N;
+      float d = clamp(dot(N, normalize(vec3(-0.45, 0.8, 0.5))) * 0.5 + 0.5, 0.0, 1.0);
+      vec3 c = mix(dark, lit, smoothstep(0.25, 0.95, d));
+      c = mix(c, rim, 0.55 * pow(1.0 - max(dot(N, V), 0.0), 3.0));
+      gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
+    }`,
+});
+const col = style.colours;
+const mats = {
+  body: bodyMaterial(col.bodyDark, col.bodyLit, col.rim),
+  drive: bodyMaterial(col.driveDark, col.driveLit, col.driveRim),
+  belt: new THREE.MeshBasicMaterial({ color: col.belt }),
+};
+for (const k of ['body', 'drive', 'belt']) mats[k].side = THREE.DoubleSide;
+const normalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+const depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const creaseMat = new LineMaterial({ color: '#ffffff', linewidth: 1 });
+creaseMat.resolution.set(W, H);
+
+const layers = {}; // name -> { meshes, creases }
+async function add(layer, file, mat, parent, offset = new THREE.Vector3(), creases = true) {
+  const g = new STLLoader().parse(await (await fetch(`/scripts/leg-walk/model/${file}.stl`)).arrayBuffer());
+  g.deleteAttribute('normal');
+  g.applyMatrix4(toPlane).translate(-offset.x, -offset.y, -offset.z);
+  const mesh = new THREE.Mesh(toCreasedNormals(g, THREE.MathUtils.degToRad(style.creaseAngle)), mats[mat]);
+  parent.add(mesh);
+  const l = (layers[layer] ??= { meshes: [], creases: [] });
+  l.meshes.push(mesh);
+  if (creases) {
+    const e = new THREE.EdgesGeometry(mergeVertices(g, 0.01), style.creaseAngle);
+    const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(e.attributes.position.array), creaseMat);
     parent.add(lines);
-    creases.push(lines);
+    l.creases.push(lines);
   }
 }
-
-const base = new THREE.Group();
-const thighJoint = new THREE.Group();
-const kneeJoint = new THREE.Group();
-kneeJoint.position.copy(leg.knee);
-base.add(thighJoint);
-thighJoint.add(kneeJoint);
-addLink(leg.base, base, new THREE.Vector3());
-addLink(leg.thigh, thighJoint, new THREE.Vector3());
-addLink(leg.shin, kneeJoint, leg.knee);
-const legMeshCount = meshes.length;
-
-// ---------- Planarizer (boom to a central post, behind the leg) ----------
-
-/** Stand-in boom and post, in walk-plane units, for a hub at `hub` (behind the leg, -z). */
-function placeholderPlanarizer(hub, groundTop) {
-  const r = L * 0.02;
-  const boomEnd = new THREE.Vector3(hub.x, hub.y, -0.04 * L);
-  const boomLen = boomEnd.z - hub.z;
-  const boom = [
-    new THREE.CylinderGeometry(r, r, boomLen, 20).rotateX(Math.PI / 2).translate(hub.x, hub.y, hub.z + boomLen / 2),
-    new THREE.CylinderGeometry(r * 2.2, r * 2.2, L * 0.09, 28).rotateZ(Math.PI / 2).translate(hub.x, hub.y, hub.z),
-    new THREE.BoxGeometry(L * 0.05, L * 0.05, L * 0.07).translate(hub.x, hub.y, boomEnd.z - L * 0.02),
-  ];
-  const postTop = hub.y + L * 0.06;
-  const post = [
-    new THREE.CylinderGeometry(r * 1.6, r * 1.6, postTop - groundTop, 28).translate(hub.x, (postTop + groundTop) / 2, hub.z),
-    new THREE.BoxGeometry(L * 0.06, L * 0.05, L * 0.06).translate(hub.x, hub.y + L * 0.035, hub.z),
-  ];
-  const floor = [new THREE.BoxGeometry(L * 0.3, L * 0.025, L * 0.3).translate(hub.x, groundTop + L * 0.0125, hub.z)];
-  return { boom, post, floor };
-}
-
-// Floor height in the walk plane (the hip is at the origin in the model's own pose).
-const groundY = leg.groundY ?? -cfg.gait.height * L;
-
-// The hip housing is clamped to the end of the boom, so it rides the boom as
-// the boom pitches about its hinge on the post; the post stays put.
-let hub = null;
-const boomJoint = new THREE.Group();
-const floorTurn = new THREE.Group();
-if (plan.enabled) {
-  hub = leg.hub ?? new THREE.Vector3(0, (plan.hubHeight ?? 0.1) * L, -plan.radius * L);
-  const parts = leg.boom?.length || leg.post?.length ? { boom: leg.boom ?? [], post: leg.post ?? [], floor: leg.floor ?? [] } : placeholderPlanarizer(hub, groundY);
-  boomJoint.position.copy(hub);
-  scene.add(boomJoint);
-  const onBoom = new THREE.Group();
-  onBoom.position.copy(hub).negate();
-  boomJoint.add(onBoom);
-  onBoom.add(base);
-  addLink(parts.boom, boomJoint, hub);
-  addLink(parts.post, scene, new THREE.Vector3());
-  // Floor-fixed parts turn with the floor, about the post's vertical axis.
-  floorTurn.position.set(hub.x, 0, hub.z);
-  scene.add(floorTurn);
-  addLink(parts.floor, floorTurn, new THREE.Vector3(hub.x, 0, hub.z));
-} else {
-  scene.add(base);
-}
-
-/** Boom pitch (about the hub's x axis) that puts the hip at height y. */
-function boomPitchFor(y) {
-  const dy = -hub.y;
-  const dz = -hub.z;
-  const rho = Math.hypot(dy, dz);
-  const phi = Math.atan2(dz, dy);
-  const a = Math.acos(THREE.MathUtils.clamp((y - hub.y) / rho, -1, 1));
-  const options = [a - phi, -a - phi].map((t) => Math.atan2(Math.sin(t), Math.cos(t)));
-  return options.sort((p, q) => Math.abs(p) - Math.abs(q))[0];
-}
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0x2a1f6e, 1.4));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-scene.add(sun);
-scene.add(sun.target);
+await Promise.all([
+  add('post', 'post', 'body', scene, undefined, false),
+  add('boom', 'boom', 'body', boomJoint, hub),
+  add('hipIn', 'base-drive', 'drive', base, undefined, false),
+  add('hipIn', 'base-belt', 'belt', base, undefined, false),
+  add('hipCover', 'base-cover', 'body', base),
+  add('thighIn', 'thigh-drive', 'drive', thighJoint, undefined, false),
+  add('thighIn', 'thigh-belt', 'belt', thighJoint, undefined, false),
+  add('thighCover', 'thigh-cover', 'body', thighJoint),
+  add('shin', 'shin', 'body', kneeJoint, knee),
+]);
 
 // ---------- Motion ----------
 
-const gait = cfg.gait;
-const hipRestY = groundY + gait.height * L;
-const motion = makeMotion({ L, L1, L2, groundY, hipRestY, fps: cfg.output.fps, gait });
-const frames = cfg.motion === 'learning' ? motion.learningLoop() : motion.walkLoop();
+const HOPS_PER_LAP = 24;
+const strideLength = (2 * Math.PI * trackR) / HOPS_PER_LAP;
+const hop = makeHop({ L, L1, L2, groundY, metre: 1000, fps, hop: cfg.hop, strideLength });
+const played = hop.learningLoop(cfg.episodes);
+// Poses that come round again (getting up, the clean hop) are drawn once and
+// replayed. The episode counter is text on the page, so it isn't in the frames.
+const frames = [];
+const sequence = [];
+const labels = []; // [step, text] wherever the counter changes
+{
+  const seen = new Map();
+  const lap = (d) => ((d % strideLength) + strideLength * 1.001) % strideLength;
+  played.forEach((q, step) => {
+    if (q.label && q.label !== labels.at(-1)?.[1]) labels.push([step, q.label]);
+    const key = [q.hipY / L, q.t1, q.t2, lap(q.travel) / L].map((n) => n.toFixed(3)).join() + JSON.stringify([q.pitch?.toFixed(2), q.knocked && [q.knocked.n - Math.floor(q.travel / strideLength), q.knocked.lean], q.dissolve && [q.dissolve.w, step]]);
+    if (!seen.has(key)) seen.set(key, frames.push(q) - 1);
+    sequence.push(seen.get(key));
+  });
+}
 const N = frames.length;
 
-// The loop must close: snap the floor's total turn to a quarter turn (the base
-// plate is square) and space the track ticks evenly within it.
-// The track is the circle the foot itself runs on, around the post's axis.
-const trackR = hub ? Math.hypot(hub.x, hub.z - leg.footTip.z) : 1;
-const rawTurn = frames[N - 1].travel / trackR;
-const totalTurn = Math.max(1, Math.round(rawTurn / (Math.PI / 2))) * (Math.PI / 2);
-const turnScale = rawTurn > 0 ? totalTurn / rawTurn : 0;
-const floorTurnAt = (i) => (frames[i].travel / trackR) * turnScale;
-const tickStep = totalTurn / Math.max(1, Math.round(totalTurn / ((gait.stride * L) / gait.stanceFraction / style.groundTicks / trackR)));
-
-function pose(i) {
-  const f = frames[i];
-  if (hub) {
-    boomJoint.rotation.x = boomPitchFor(f.hipY);
-    floorTurn.rotation.y = -floorTurnAt(i);
-  } else {
-    base.position.y = f.hipY;
+function boomPitchFor(y) {
+  const rho = Math.hypot(hub.y, hub.z);
+  const phi = Math.atan2(-hub.z, -hub.y);
+  const a = Math.acos(THREE.MathUtils.clamp((y - hub.y) / rho, -1, 1));
+  return [a - phi, -a - phi].map((t) => Math.atan2(Math.sin(t), Math.cos(t))).sort((p, q) => Math.abs(p) - Math.abs(q))[0];
+}
+let q0; // the pose being drawn
+function pose(q) {
+  q0 = q;
+  boomJoint.rotation.x = boomPitchFor(q.hipY);
+  bodyPitch.rotation.z = q.pitch;
+  // The boom's tilt leans the leg a little out of its plane, so re-aim it until
+  // the foot really is where the motion wants it (on the floor, not in it).
+  let { t1, t2 } = q;
+  let [x, y] = [q.fx, q.fy];
+  for (let k = 0; ; k++) {
+    thighJoint.rotation.z = t1 - thigh0 - q.pitch;
+    kneeJoint.rotation.z = t2 - shin0 - (t1 - thigh0);
+    scene.updateMatrixWorld(true);
+    if (k === 3) break;
+    const at = kneeJoint.localToWorld(foot.clone().sub(knee));
+    x += q.fx - at.x;
+    y += q.fy - at.y;
+    ({ t1, t2 } = hop.ik(q.hipY, x, y));
   }
-  thighJoint.rotation.z = f.t1 - thigh0;
-  kneeJoint.rotation.z = f.t2 - shin0 - (f.t1 - thigh0);
-  scene.updateMatrixWorld(true);
 }
 
-// ---------- Camera (fitted to the leg over the whole cycle) ----------
+// ---------- Camera ----------
 
-const cam = cfg.camera;
-const yaw = THREE.MathUtils.degToRad(cam.yaw);
-const pitch = THREE.MathUtils.degToRad(cam.pitch);
-const viewDir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-// Orthographic by default; `perspective` puts a camera `distance` leg-lengths from
-// `target` (leg-lengths, walk plane), so the leg looms and the post recedes.
-const perspective = cam.type === 'perspective';
-const camTarget = new THREE.Vector3(...(cam.target ?? [0, 0, 0])).multiplyScalar(L);
-const camera = perspective
-  ? new THREE.PerspectiveCamera(cam.fov ?? 40, FW / FH, 0.05 * L, 30 * L)
-  : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01 * L, 20 * L);
-camera.position.copy(viewDir).multiplyScalar((perspective ? cam.distance ?? 2.5 : 8) * L).add(camTarget);
-camera.lookAt(camTarget);
+const c = cfg.camera;
+const yaw = THREE.MathUtils.degToRad(c.yaw);
+const pitch = THREE.MathUtils.degToRad(c.pitch);
+const target = v3(c.target).multiplyScalar(L);
+const camera = new THREE.PerspectiveCamera(c.fov, FW / FH, 0.1 * L, 40 * L);
+camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(c.distance * L).add(target);
+camera.lookAt(target);
 camera.updateMatrixWorld(true);
-camera.updateProjectionMatrix();
-sun.position.copy(camera.position).add(new THREE.Vector3(-3 * L, 6 * L, 0));
 
-const box = new THREE.Box2(new THREE.Vector2(Infinity, Infinity), new THREE.Vector2(-Infinity, -Infinity));
-const tmp = new THREE.Vector3();
-const fitMeshes = cam.fit === 'leg' ? meshes.slice(0, legMeshCount) : meshes;
-const fitStep = Math.max(1, Math.ceil(fitMeshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0) / 40000));
-for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 60))) {
-  pose(i);
-  for (const mesh of fitMeshes) {
-    const pos = mesh.geometry.attributes.position;
-    const stepN = fitStep;
-    for (let j = 0; j < pos.count; j += stepN) {
-      tmp.fromBufferAttribute(pos, j).applyMatrix4(mesh.matrixWorld);
-      if (perspective) tmp.project(camera);
-      else tmp.applyMatrix4(camera.matrixWorldInverse);
-      box.expandByPoint(new THREE.Vector2(tmp.x, tmp.y));
-    }
-  }
-}
+// Zoom so the post, the ground under the foot and every pose of the leg just fit.
 {
-  const size = box.getSize(new THREE.Vector2());
-  const c = box.getCenter(new THREE.Vector2());
-  let w = size.x * (1 + 2 * cam.margin);
-  let h = size.y * (1 + 2 * cam.margin);
-  if (perspective) {
-    // Box is in NDC of a FW x FH view: crop that view to the box (same aspect).
-    const full = { w: 10000, h: 10000 * (FH / FW) };
-    w *= full.w / 2;
-    h *= full.h / 2;
-    if (w / h > FW / FH) h = w * (FH / FW);
-    else w = h * (FW / FH);
-    const cx = ((c.x + 1) / 2) * full.w;
-    const cy = ((1 - c.y) / 2) * full.h;
-    camera.setViewOffset(full.w, full.h, cx - w / 2, cy - h / 2, w, h);
-  } else {
-    if (w / h > FW / FH) h = w * (FH / FW);
-    else w = h * (FW / FH);
-    Object.assign(camera, { left: c.x - w / 2, right: c.x + w / 2, top: c.y + h / 2, bottom: c.y - h / 2 });
-    camera.updateProjectionMatrix();
+  const lo = [Infinity, Infinity];
+  const hi = [-Infinity, -Infinity];
+  const grow = (p, mesh) => {
+    const q = mesh ? p.clone().applyMatrix4(mesh.matrixWorld) : p.clone();
+    q.project(camera);
+    [q.x, q.y].forEach((n, k) => { lo[k] = Math.min(lo[k], n); hi[k] = Math.max(hi[k], n); });
+  };
+  const corners = (mesh) => {
+    mesh.geometry.computeBoundingBox();
+    const { min, max } = mesh.geometry.boundingBox;
+    return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z));
+  };
+  const moving = ['hipCover', 'thighCover', 'shin'].flatMap((n) => layers[n].meshes.map((mesh) => [mesh, corners(mesh)]));
+  if (c.showPost ?? true) for (const q of corners(layers.post.meshes[0])) grow(q);
+  for (let i = 0; i < N; i++) {
+    pose(frames[i]);
+    for (const [mesh, box] of moving) for (const q of box) grow(q, mesh);
+    if (frames[i].fy <= groundY + 1) grow(new THREE.Vector3(frames[i].fx, groundY - 0.05 * L, foot.z + 0.1 * L));
   }
+  const [left, right, bottom, top] = c.margin; // fractions of the frame
+  const full = { w: 10000, h: (10000 * FH) / FW };
+  let w = ((hi[0] - lo[0]) * full.w) / 2 / (1 - left - right);
+  let h = ((hi[1] - lo[1]) * full.h) / 2 / (1 - top - bottom);
+  const cx = (((lo[0] + hi[0]) / 2 + 1) / 2) * full.w;
+  const cy = ((1 - (lo[1] + hi[1]) / 2) / 2) * full.h;
+  if (w / h > FW / FH) h = (w * FH) / FW;
+  else w = (h * FW) / FH;
+  camera.setViewOffset(full.w, full.h, cx - w * (0.5 + (left - right) / 2), cy - h * (0.5 + (top - bottom) / 2), w, h);
 }
 
-// ---------- Line-art pass (silhouettes from depth + normals) ----------
-
-const depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
-const normalTarget = new THREE.WebGLRenderTarget(W, H, { depthTexture, type: THREE.HalfFloatType });
-const edgeQuad = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    uniforms: {
-      tNormal: { value: normalTarget.texture },
-      tDepth: { value: depthTexture },
-      texel: { value: new THREE.Vector2(1.5 / W, 1.5 / H) },
-      near: { value: camera.near },
-      far: { value: camera.far },
-      persp: { value: perspective ? 1 : 0 },
-      edgeDepth: { value: 0.06 * L },
-    },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `
-      uniform sampler2D tNormal; uniform sampler2D tDepth; uniform vec2 texel; varying vec2 vUv;
-      uniform float near; uniform float far; uniform float persp; uniform float edgeDepth;
-      // Depth buffer value -> distance from the camera (world units).
-      float lin(float d) {
-        return persp > 0.5 ? (near * far) / (far - d * (far - near)) : near + d * (far - near);
-      }
-      void main() {
-        float d = texture2D(tDepth, vUv).r;
-        vec3 n = texture2D(tNormal, vUv).rgb;
-        float e = 0.0;
-        for (int i = 0; i < 4; i++) {
-          vec2 o = texel * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1));
-          float d2 = texture2D(tDepth, vUv + o).r;
-          vec3 n2 = texture2D(tNormal, vUv + o).rgb;
-          e = max(e, smoothstep(edgeDepth * 0.5, edgeDepth, abs(lin(d) - lin(d2))));
-          e = max(e, smoothstep(0.35, 0.6, length(n - n2)) * step(d, 0.999999));
-        }
-        gl_FragColor = vec4(vec3(e), e);
-      }`,
-    depthTest: false,
-    depthWrite: false,
-    blending: THREE.NoBlending,
-  }),
-);
-const quadScene = new THREE.Scene();
-quadScene.add(edgeQuad);
-const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
-function setLines(mat, visible) {
-  for (const l of creases) {
-    l.material = mat;
-    l.visible = visible;
-  }
-}
-
-function renderOutline() {
-  setLines(outlineMat, false);
-  scene.overrideMaterial = normalMat;
-  renderer.setRenderTarget(normalTarget);
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear();
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(null);
-  renderer.clear();
-  renderer.render(quadScene, quadCam);
-  renderer.clearDepth();
-  scene.overrideMaterial = depthOnlyMat;
-  setLines(outlineMat, true);
-  renderer.render(scene, camera);
-  scene.overrideMaterial = null;
-}
-
-function renderBody() {
-  setLines(creaseMat, false);
-  renderer.setRenderTarget(null);
-  renderer.clear();
-  renderer.render(scene, camera);
-}
-
-// ---------- Ground (drawn in 2D so its ends can fade out) ----------
-
-function project(x, y, z) {
+const project = (x, y, z) => {
   const p = new THREE.Vector3(x, y, z).project(camera);
   return [((p.x + 1) / 2) * FW, ((1 - p.y) / 2) * FH];
-}
+};
+/** Point on the floor (or `y` above it) at angle phi round the post, radius r. */
+const ring = (phi, r = trackR, y = groundY) => project(hub.x + r * Math.sin(phi), y, hub.z + r * Math.cos(phi));
 
-/** The foot's circular track around the post, with ticks that turn under the stance foot. */
-function drawTrack(ctx, i, color, alpha) {
-  const R = trackR;
-  const cz = hub.z;
-  const at = (phi, r = R) => project(hub.x + r * Math.sin(phi), groundY, cz + r * Math.cos(phi));
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  // A faint pad on the floor around the post, so its base reads as standing on the floor.
-  const segs = 180;
-  ctx.beginPath();
-  for (let i = 0; i <= segs; i++) {
-    const phi = (i / segs) * 2 * Math.PI;
-    ctx.lineTo(...project(hub.x + 0.45 * L * Math.sin(phi), groundY, cz + 0.45 * L * Math.cos(phi)));
-  }
-  ctx.fillStyle = color;
-  ctx.globalAlpha = alpha * 0.12;
-  ctx.fill();
-  // The near side of the ring is bright, the far side (behind the post) faint.
-  const fade = (phi) => alpha * (0.12 + 0.88 * Math.max(0, Math.cos(phi)) ** 0.5);
-  for (let i = 0; i < segs; i++) {
-    const a = (i / segs) * 2 * Math.PI;
-    const b = ((i + 1) / segs) * 2 * Math.PI;
-    ctx.globalAlpha = fade((a + b) / 2);
-    ctx.beginPath();
-    ctx.moveTo(...at(a));
-    ctx.lineTo(...at(b));
-    ctx.stroke();
-  }
-  const n = Math.round((2 * Math.PI) / tickStep);
-  const step = (2 * Math.PI) / n;
-  const shift = ((floorTurnAt(i) % step) + step) % step;
-  for (let k = 0; k < n; k++) {
-    const phi = k * step - shift;
-    ctx.globalAlpha = fade(phi);
-    ctx.beginPath();
-    ctx.moveTo(...at(phi, R - 0.1 * L));
-    ctx.lineTo(...at(phi, R + 0.1 * L));
-    ctx.stroke();
-  }
-  if (style.cacti) drawCacti(ctx, i, fade);
-  ctx.restore();
-}
+// ---------- One layer -> a fill picture and a line mask ----------
 
-// Little pixel-art cacti fixed to the floor, just outside the track, so they
-// roll past as the floor turns (an endless-runner nod).
-const CACTI = [
-  ['...#...', '..###..', '..###.#', '#.###.#', '#.#####', '#####..', '..###..', '..###..', '..###..', '..###..'],
-  ['..#..', '..#.#', '#.#.#', '#.###', '###..', '..#..', '..#..'],
-  ['..#..#.', '..#..#.', '#.#..##', '###..#.', '.##.###', '.#####.', '..###..', '..###..'],
-];
-function drawCacti(ctx, i, fade) {
-  const r = trackR + 0.22 * L;
-  const spacing = (2 * Math.PI) / Math.round((2 * Math.PI) / 0.3);
-  const turn = floorTurnAt(i);
-  for (let k = 0; k * spacing < 2 * Math.PI; k++) {
-    const phi = k * spacing + 0.07 * Math.sin(k * 7.3) - turn;
-    const wrapped = Math.atan2(Math.sin(phi), Math.cos(phi));
-    if (Math.cos(wrapped) < 0.5) continue;
-    const art = CACTI[k % CACTI.length];
-    const h = (0.06 + 0.015 * ((k * 5) % 3)) * L;
-    const px = hub.x + r * Math.sin(wrapped);
-    const pz = hub.z + r * Math.cos(wrapped);
-    const [bx, by] = project(px, groundY, pz);
-    const [, ty] = project(px, groundY + h, pz);
-    const cell = (by - ty) / art.length;
-    ctx.globalAlpha = fade(wrapped);
-    art.forEach((row, y) => {
-      [...row].forEach((ch, x) => {
-        if (ch === '#') ctx.fillRect(bx + (x - row.length / 2) * cell, by - (art.length - y) * cell, cell + 0.3, cell + 0.3);
-      });
-    });
-  }
-}
+const depthTexture = new THREE.DepthTexture(W, H, THREE.FloatType);
+const target3 = new THREE.WebGLRenderTarget(W, H, { depthTexture, type: THREE.HalfFloatType });
+const edgeMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tN: { value: target3.texture }, tD: { value: depthTexture }, px: { value: new THREE.Vector2(1 / W, 1 / H) },
+    near: { value: camera.near }, far: { value: camera.far }, edge: { value: 0.045 * L },
+    wOut: { value: 1 }, wIn: { value: 1 }, inner: { value: 1 },
+  },
+  vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  // Silhouettes (against nothing) are drawn wOut wide, depth and normal steps wIn wide.
+  fragmentShader: `uniform sampler2D tN, tD; uniform vec2 px; uniform float near, far, edge, wOut, wIn, inner; varying vec2 v;
+    float lin(float d){ return (near * far) / (far - d * (far - near)); }
+    void main(){
+      float d = texture2D(tD, v).r; vec3 n = texture2D(tN, v).rgb; float z = lin(d);
+      bool here = d < 0.99999; float e = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5235988; vec2 dir = vec2(cos(a), sin(a));
+        if ((texture2D(tD, v + dir * px * wOut).r < 0.99999) != here) e = 1.0;
+        if (here) {
+          vec2 q = v + dir * px * wIn; float d2 = texture2D(tD, q).r;
+          if (d2 < 0.99999) {
+            e = max(e, inner * smoothstep(edge * 0.4, edge, abs(lin(d2) - z)));
+            e = max(e, inner * smoothstep(0.35, 0.7, length(texture2D(tN, q).rgb - n)));
+          }
+        }
+      }
+      gl_FragColor = vec4(e);
+    }`,
+  depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+});
+const quad = new THREE.Scene();
+quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edgeMat));
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-/** Draws frame i's ground into a frame-sized canvas. */
-function drawGround(ctx, i, color, alpha) {
-  if (!style.ground) return;
-  if (hub) drawTrack(ctx, i, color, alpha);
-  else drawLine(ctx, i, color, alpha);
-}
-
-function drawLine(ctx, i, color, alpha) {
-  ctx.save();
-  const span = 1.6 * L;
-  const [x0, y0] = project(-span, groundY, 0);
-  const [x1, y1] = project(span, groundY, 0);
-  const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(0.3, color);
-  grad.addColorStop(0.7, color);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = grad;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  // Ticks scroll backwards at the stance-foot speed and wrap seamlessly each cycle.
-  const spacing = tickStep * trackR;
-  const shift = (floorTurnAt(i) * trackR) % spacing;
-  const depth = 0.12 * L;
-  for (let x = -span + spacing - shift; x < span; x += spacing) {
-    const [ax, ay] = project(x, groundY, -depth);
-    const [bx, by] = project(x - 0.05 * L, groundY, depth);
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(bx, by);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-// ---------- Frames -> sprite sheets ----------
-
-// Frames run left to right, then top to bottom, in a grid at most 8192 px wide.
-const cols = Math.min(N, Math.floor(8192 / FW));
-const rows = Math.ceil(N / cols);
-function makeCanvas(w, h) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
+function makeCanvas(w = FW, h = FH) {
+  const el = document.createElement('canvas');
+  el.width = w;
+  el.height = h;
+  const ctx = el.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
-  return { c, ctx };
+  return ctx;
 }
-const outlineSheet = makeCanvas(FW * cols, FH * rows);
-const colourSheet = makeCanvas(FW * cols, FH * rows);
-const lines = makeCanvas(FW, FH); // one frame's line art, before it is tinted
+function show(name, meshes, creases) {
+  for (const [k, l] of Object.entries(layers)) {
+    for (const o of l.meshes) o.visible = meshes && k === name;
+    for (const o of l.creases) o.visible = creases && k === name;
+  }
+}
+/** Draws a layer's lines (white) into ctx. */
+function linesOf(ctx, name, { out = 1.5, inner = 0.8, alpha = 1, innerAlpha = 0.8 }) {
+  show(name, true, false);
+  scene.overrideMaterial = normalMat;
+  renderer.setRenderTarget(target3);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.clear();
+  edgeMat.uniforms.wOut.value = (out * PX * SS) / 2;
+  edgeMat.uniforms.wIn.value = (inner * PX * SS) / 2;
+  edgeMat.uniforms.inner.value = innerAlpha;
+  renderer.render(quad, quadCam);
+  if (layers[name].creases.length) {
+    renderer.clearDepth();
+    scene.overrideMaterial = depthMat;
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+    show(name, false, true);
+    creaseMat.linewidth = inner * PX * SS;
+    const g = innerAlpha;
+    creaseMat.color.setRGB(g, g, g);
+    renderer.render(scene, camera);
+  }
+  scene.overrideMaterial = null;
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  ctx.globalAlpha = 1;
+}
+function fillOf(ctx, name, alpha = 1) {
+  show(name, true, false);
+  renderer.setRenderTarget(null);
+  renderer.clear();
+  renderer.render(scene, camera);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(renderer.domElement, 0, 0, FW, FH);
+  ctx.globalAlpha = 1;
+}
+/** Erases a layer's shape from ctx (what it hides behind it). */
+function knockOut(ctx, name, amount) {
+  ctx.globalCompositeOperation = 'destination-out';
+  fillOf(ctx, name, amount);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+// ---------- Floor, cacti, shadow, belts (2D, in projected 3D) ----------
+
+const CACTUS = ['...#...', '..###..', '..###.#', '#.###.#', '#.#####', '#####..', '..###..', '..###..', '..###..', '..###..'];
+
+function polyline(ctx, pts) {
+  ctx.beginPath();
+  pts.forEach((p) => ctx.lineTo(...p));
+  ctx.stroke();
+}
+
+function drawFloor(ctx, ink) {
+  const turn = q0.travel / trackR;
+  const step = (2 * Math.PI) / HOPS_PER_LAP;
+  const near = (phi) => Math.max(0, Math.cos(phi));
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  // The foot's track, bright near the leg and fading round the back.
+  const segs = 240;
+  ctx.lineWidth = 1.3 * PX;
+  for (let k = 0; k < segs; k++) {
+    const p = (k / segs) * 2 * Math.PI;
+    const q = ((k + 1) / segs) * 2 * Math.PI;
+    ctx.globalAlpha = 0.75 * (0.22 + 0.78 * Math.max(0, Math.cos((p + q) / 2)) ** 6);
+    polyline(ctx, [ring(p), ring(q)]);
+  }
+  // The post stands on a round pad.
+  ctx.lineWidth = 0.9 * PX;
+  ctx.globalAlpha = 0.5;
+  polyline(ctx, Array.from({ length: 61 }, (_, k) => ring((k / 60) * 2 * Math.PI, 0.42 * L)));
+}
+
+/** Pixel cacti standing on the track, one per hop, right where the leg is in the air. */
+function drawCacti(ctx, ink) {
+  const step = (2 * Math.PI) / HOPS_PER_LAP;
+  const turn = (q0.travel - cfg.hop.cactusAt * strideLength) / trackR;
+  ctx.fillStyle = ink;
+  const h = style.cactusHeight * L;
+  const first = Math.round(turn / step);
+  for (let n = first - 3; n <= first + 3; n++) {
+    const phi = n * step - turn;
+    const [bx, by] = ring(phi);
+    const [, ty] = ring(phi, trackR, groundY + h);
+    const cell = (by - ty) / CACTUS.length;
+    const lean = q0.knocked?.n === n ? 1.3 * q0.knocked.lean ** 2 : 0;
+    const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
+    ctx.globalAlpha = 0.9 * Math.max(0, Math.cos(phi)) ** 10;
+    ctx.beginPath();
+    CACTUS.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch !== '#') return;
+      const [px, py, w] = [(x - row.length / 2) * cell, -(CACTUS.length - y) * cell, cell + 0.25];
+      [[px, py], [px + w, py], [px + w, py + w], [px, py + w]].forEach(([a, b], k) =>
+        ctx[k ? 'lineTo' : 'moveTo'](bx + a * cos - b * sin, by + a * sin + b * cos));
+      ctx.closePath();
+    }));
+    ctx.fill();
+  }
+}
+
+function drawShadow(ctx, ink, strength) {
+  const q = q0;
+  const lift = Math.max(0, (q.fy - groundY) / L);
+  const r = (0.07 + 0.05 * lift) * L;
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = strength * (1 - 0.7 * Math.min(1, lift * 2));
+  const blob = (x, z, rx, rz) => {
+    ctx.beginPath();
+    for (let k = 0; k <= 40; k++) {
+      const a = (k / 40) * 2 * Math.PI;
+      ctx.lineTo(...project(x + rx * Math.cos(a), groundY, z + rz * Math.sin(a)));
+    }
+    ctx.fill();
+  };
+  blob(q.fx, foot.z, 1.3 * r, r);
+  // The body only shades the floor once it is close to it.
+  const low = 1 - (q.hipY - groundY) / (0.6 * L);
+  if (low > 0) {
+    ctx.globalAlpha = strength * low;
+    blob(0.02 * L, 0, 0.24 * L, 0.16 * L);
+  }
+}
+
+// Belt runs from the CAD: [pulley centre, radius] twice, belt plane (CAD y), joint.
+const BELTS = [
+  { a: [9, 490.5, 5.3], b: [53, 493, 15], y: 1857, joint: 'hip' },
+  { a: [53, 493, 5.3], b: [-4, 454, 15.5], y: 1869, joint: 'hip' },
+  { a: [35, 382, 5.3], b: [57, 345, 15], y: 1912, joint: 'knee' },
+  { a: [57, 345, 5.3], b: [91.5, 287.5, 15.5], y: 1927, joint: 'knee' },
+];
+for (const b of BELTS) {
+  const [ax, az, ar] = b.a;
+  const [bx, bz, br] = b.b;
+  const dir = Math.atan2(bz - az, bx - ax);
+  const k = Math.acos((ar - br) / Math.hypot(bx - ax, bz - az));
+  const pts = [];
+  for (let t = 0; t <= 24; t++) { const q = dir + k + (t / 24) * (2 * Math.PI - 2 * k); pts.push([ax + ar * Math.cos(q), az + ar * Math.sin(q)]); }
+  for (let t = 0; t <= 24; t++) { const q = dir - k + (t / 24) * 2 * k; pts.push([bx + br * Math.cos(q), bz + br * Math.sin(q)]); }
+  pts.push(pts[0]);
+  b.pts = pts.map(([x, z]) => P([x, b.y, z]));
+}
+function drawBelts(ctx, joint, ink, alpha) {
+  const obj = joint === 'hip' ? base : thighJoint;
+  ctx.strokeStyle = ink;
+  ctx.lineJoin = 'round';
+  for (const b of BELTS) {
+    if (b.joint !== joint) continue;
+    const pts = b.pts.map((p) => {
+      const w = p.clone().applyMatrix4(obj.matrixWorld);
+      return project(w.x, w.y, w.z);
+    });
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5 * PX;
+    polyline(ctx, pts);
+  }
+}
+
+// ---------- Frames ----------
 
 const gradient = (ctx) => {
-  const g = ctx.createLinearGradient(0, 0, FW, 0);
-  style.gradient.forEach((c, k) => g.addColorStop(k / (style.gradient.length - 1), c));
+  const [x0, y0, x1, y1] = style.gradientLine;
+  const g = ctx.createLinearGradient(x0 * FW, y0 * FH, x1 * FW, y1 * FH);
+  style.gradient.forEach((k, n) => g.addColorStop(n / (style.gradient.length - 1), k));
   return g;
 };
+/** Fades a layer out towards the card's edges so nothing is cut off hard. */
+const vignette = (ctx) => {
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-in';
+  for (const [x1, y1] of [[FW, 0], [0, FH]]) {
+    const g = ctx.createLinearGradient(0, 0, x1, y1);
+    const e = 0.14;
+    g.addColorStop(0, x1 ? 'rgba(0,0,0,0)' : '#000');
+    g.addColorStop(e, '#000');
+    g.addColorStop(1 - (x1 ? e : 0.04), '#000');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, FW, FH);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+};
 
-function drawLabel(ctx, text, color, alpha) {
-  if (!text || !style.labels) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = color;
-  ctx.font = `${Math.round(FH * 0.032)}px "Space Mono", ui-monospace, monospace`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText(text, FW - FW * 0.03, FH * 0.035);
-  ctx.restore();
+const LINE = {
+  post: { out: 0.9, inner: 0.55, alpha: 0.95, innerAlpha: 0.5 },
+  boom: { out: 1.4, inner: 0.8, innerAlpha: 0.7 },
+  hipIn: { out: 0.8, inner: 0.6, alpha: 0.8, innerAlpha: 0.6 },
+  hipCover: { out: 1.7, inner: 0.7, innerAlpha: 0.55 },
+  thighIn: { out: 0.8, inner: 0.6, alpha: 0.8, innerAlpha: 0.6 },
+  thighCover: { out: 1.7, inner: 0.7, innerAlpha: 0.55 },
+  shin: { out: 1.7, inner: 0.8, innerAlpha: 0.7 },
+};
+const ORDER = ['post', 'boom', 'hipIn', 'hipCover', 'thighIn', 'thighCover', 'shin'];
+const xray = style.xray;
+
+function drawModel(ctx, colour) {
+  const tint = (mask) => {
+    if (!colour) return mask;
+    mask.globalCompositeOperation = 'source-in';
+    mask.fillStyle = gradient(mask);
+    mask.fillRect(0, 0, FW, FH);
+    mask.globalCompositeOperation = 'source-over';
+    return mask;
+  };
+  for (const name of ORDER) {
+    const inside = name.endsWith('In');
+    const cover = name.endsWith('Cover');
+    if (name === 'post' && drawModel[`post${colour}`]) {
+      ctx.drawImage(drawModel[`post${colour}`], 0, 0);
+      continue;
+    }
+    const layer = name === 'post' ? makeCanvas() : ctx;
+    const hides = cover && xray ? 1 - xray : 1;
+    knockOut(layer, name, hides);
+    if (colour) fillOf(layer, name, inside ? 1 : cover && xray ? 1 - xray * 0.75 : 1);
+    const mask = makeCanvas();
+    linesOf(mask, name, inside && !colour ? { ...LINE[name], alpha: 0.6 } : LINE[name]); // plain white insides crowd the outline
+    layer.drawImage(tint(mask).canvas, 0, 0);
+    if (inside && xray) drawBelts(layer, name === 'hipIn' ? 'hip' : 'knee', colour ? col.accent : '#ffffff', 1);
+    if (name === 'post') {
+      drawModel[`post${colour}`] = layer.canvas;
+      ctx.drawImage(layer.canvas, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 
-for (let i = 0; i < N; i++) {
-  pose(i);
-  const ox = (i % cols) * FW;
-  const oy = Math.floor(i / cols) * FH;
-
-  // Line art (white): ground, then the model's edges.
-  renderOutline();
-  const l = lines.ctx;
-  l.globalCompositeOperation = 'source-over';
-  l.clearRect(0, 0, FW, FH);
-  drawGround(l, i, '#ffffff', 0.7);
-  l.drawImage(renderer.domElement, 0, 0, FW, FH);
-  drawLabel(l, frames[i].label, '#ffffff', 0.6);
-  outlineSheet.ctx.drawImage(lines.c, ox, oy);
-
-  // Colour: deep purple body under the same lines, tinted with the site gradient.
-  renderBody();
-  colourSheet.ctx.drawImage(renderer.domElement, ox, oy, FW, FH);
-  l.globalCompositeOperation = 'source-in';
-  l.fillStyle = gradient(l);
-  l.fillRect(0, 0, FW, FH);
-  colourSheet.ctx.drawImage(lines.c, ox, oy);
+// ?frames=1,2,3 draws just those, for a quick look.
+const only = params.get('frames')?.split(',').map(Number) ?? frames.map((_, i) => i);
+const cols = Math.min(only.length, Math.floor(8192 / FW), cfg.output.cols ?? 99);
+const rows = Math.ceil(only.length / cols);
+const sheets = { outline: makeCanvas(FW * cols, FH * rows), colored: makeCanvas(FW * cols, FH * rows) };
+function drawFrame(colour) {
+  const ctx = makeCanvas();
+  const floor = makeCanvas();
+  const ink = colour ? gradient(floor) : '#ffffff';
+  drawFloor(floor, ink);
+  drawShadow(floor, colour ? '#7a4dff' : '#ffffff', colour ? 0.45 : 0.16);
+  drawCacti(floor, ink);
+  vignette(floor);
+  ctx.drawImage(floor.canvas, 0, 0);
+  drawModel(ctx, colour);
+  return ctx.canvas;
 }
+only.forEach((i, n) => {
+  const { dissolve } = frames[i];
+  for (const [kind, sheet] of Object.entries(sheets)) {
+    const at = [(n % cols) * FW, Math.floor(n / cols) * FH];
+    pose(frames[i]);
+    sheet.globalAlpha = 1 - (dissolve?.w ?? 0);
+    sheet.drawImage(drawFrame(kind === 'colored'), ...at);
+    if (dissolve) {
+      pose(dissolve.to);
+      sheet.globalAlpha = dissolve.w;
+      sheet.globalCompositeOperation = 'lighter';
+      sheet.drawImage(drawFrame(kind === 'colored'), ...at);
+      sheet.globalCompositeOperation = 'source-over';
+    }
+    sheet.globalAlpha = 1;
+  }
+});
 
 window.__result = {
-  outline: outlineSheet.c.toDataURL('image/webp', cfg.output.quality ?? 0.85),
-  colored: colourSheet.c.toDataURL('image/webp', cfg.output.quality ?? 0.85),
-  meta: { frames: N, cols, rows, fps: cfg.output.fps, frameWidth: FW, frameHeight: FH },
-  info: { placeholder: leg.placeholder, frames: N, legLength: L, thigh: L1, shin: L2, floorTurnDeg: (totalTurn * 180) / Math.PI },
+  outline: sheets.outline.canvas.toDataURL('image/webp', cfg.output.quality),
+  colored: sheets.colored.canvas.toDataURL('image/webp', cfg.output.quality),
+  meta: { frames: only.length, cols, rows, fps, frameWidth: FW, frameHeight: FH, sequence, ...(labels.length ? { labels } : {}) },
+  info: { frames: N, played: sequence.length, seconds: sequence.length / fps, ...hop.info },
 };

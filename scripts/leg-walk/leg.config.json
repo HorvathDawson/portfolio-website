@@ -1,122 +1,59 @@
 {
-  "_doc": "Render settings for the OpenSim2Real monopod card. motion: 'learning' (training montage) or 'walk' (one clean cycle, looped). See scripts/leg-walk/README.md.",
+  "_doc": "Render settings for the OpenSim2Real card. Model points are in CAD mm (z up, boom along +y); hop times are in real seconds, lengths in leg lengths. See README.md.",
   "output": {
     "dir": "public/assets/projects/opensim2real",
-    "name": "leg-walk",
-    "frameWidth": 480,
-    "frameHeight": 375,
-    "fps": 12,
-    "quality": 0.82,
-    "meta": "src/components/visuals/leg-walk.meta.json"
+    "name": "leg-hop",
+    "frameWidth": 528,
+    "frameHeight": 412,
+    "fps": 18,
+    "quality": 0.8,
+    "supersample": 2,
+    "meta": "src/components/visuals/leg-hop.meta.json",
+    "cols": 15
   },
   "model": {
-    "_doc": "Leave parts empty to render the built-in placeholder leg. Points are in the model's own coordinates (same units as the files). Real model: STLs made from Dawson's planar-monopod STEP by prepare-monopod.mjs (CAD mm, z up, boom along +y).",
-    "up": [
-      0,
-      0,
-      1
-    ],
-    "forward": [
-      -1,
-      0,
-      0
-    ],
-    "parts": [
-      {
-        "link": "base",
-        "file": "scripts/leg-walk/model/base.stl"
-      },
-      {
-        "link": "thigh",
-        "file": "scripts/leg-walk/model/thigh.stl"
-      },
-      {
-        "link": "shin",
-        "file": "scripts/leg-walk/model/shin.stl"
-      },
-      {
-        "link": "boom",
-        "file": "scripts/leg-walk/model/boom.stl"
-      },
-      {
-        "link": "post",
-        "file": "scripts/leg-walk/model/post.stl"
-      },
-      {
-        "link": "floor",
-        "file": "scripts/leg-walk/model/floor.stl"
-      }
-    ],
-    "hipPivot": [
-      -4,
-      1905,
-      454
-    ],
-    "kneePivot": [
-      91.5,
-      1905,
-      287.5
-    ],
-    "footTip": [
-      249,
-      1970,
-      161
-    ],
-    "hubPivot": [
-      0,
-      0,
-      104
-    ],
-    "groundPoint": [
-      0,
-      0,
-      0
-    ]
+    "up": [0, 0, 1],
+    "forward": [-1, 0, 0],
+    "hipPivot": [-4, 1905, 454],
+    "kneePivot": [91.5, 1905, 287.5],
+    "footTip": [249, 1970, 161],
+    "hubPivot": [0, 0, 104],
+    "groundPoint": [0, 0, 0],
+    "boomEnd": [0, 1845, 449]
   },
-  "gait": {
-    "_doc": "Lengths are fractions of the full leg length (hip to knee + knee to foot).",
-    "height": 0.86,
-    "stride": 0.42,
+  "episodes": ["episode 1", "episode 40", "episode 210", "episode 700", "episode 1,500", "episode 2,600", "episode 4,096"],
+  "hop": {
+    "flight": 0.265,
+    "stance": 0.24,
+    "touchdown": 0.86,
+    "tuck": 0.6,
+    "slow": 0.55,
     "footOffset": 0.04,
-    "stepHeight": 0.12,
-    "stanceFraction": 0.6,
-    "bob": 0.015,
-    "knee": "forward",
-    "cycleSeconds": 0.9
+    "cactusAt": 0.33
   },
   "camera": {
-    "_doc": "type 'perspective' (distance in leg lengths from target) or orthographic. fit: 'all' keeps the post in frame, 'leg' frames just the leg.",
-    "type": "perspective",
-    "fov": 45,
+    "fov": 40,
     "distance": 1.9,
-    "target": [
-      0.2,
-      -0.45,
-      0
-    ],
-    "yaw": -30,
-    "pitch": 6,
-    "margin": 0.04,
-    "fit": "all"
+    "target": [0, -0.42, -0.3],
+    "yaw": -24,
+    "pitch": 12,
+    "margin": [0.03, 0.06, 0.03, 0.03]
   },
   "style": {
-    "body": "#361c7d",
-    "creaseAngle": 25,
-    "outline": "#ffffff",
-    "ground": true,
-    "groundTicks": 1,
-    "gradient": [
-      "#f65e79",
-      "#8a3ab9",
-      "#4978f4"
-    ],
-    "labels": true,
-    "cacti": true
-  },
-  "planarizer": {
-    "_doc": "Monopod held upright by a boom to a central post behind it. Without boom/post parts a stand-in is drawn. radius: post to hip, as a fraction of leg length (ignored when model.hubPivot is set).",
-    "enabled": true,
-    "radius": 1.1
-  },
-  "motion": "learning"
+    "creaseAngle": 28,
+    "xray": 0.8,
+    "cactusHeight": 0.15,
+    "gradient": ["#ff5f7e", "#c04be0", "#6f8bff"],
+    "gradientLine": [0.1, 0.1, 0.75, 0.95],
+    "colours": {
+      "bodyDark": "#241070",
+      "bodyLit": "#5630cc",
+      "rim": "#8f6bff",
+      "driveDark": "#8a2470",
+      "driveLit": "#ff7ab0",
+      "driveRim": "#ffc0d8",
+      "belt": "#2aa392",
+      "accent": "#4fe3c1"
+    }
+  }
 }

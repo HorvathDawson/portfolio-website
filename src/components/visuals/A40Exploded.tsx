@@ -14,7 +14,7 @@ export const A40Exploded: React.FC = () => (
     outline={outline}
     colored={colored}
     meta={meta}
-    stillFrame={meta.restFrame}
+    stillStep={meta.sequence.indexOf(meta.restFrame)}
     label="Austin A40 Devon coming apart into its main parts and going back together"
   />
 );
