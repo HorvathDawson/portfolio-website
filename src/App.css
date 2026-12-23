@@ -160,6 +160,11 @@ button:focus {
   transition: opacity 0.4s ease 0.5s;
 }
 
+.parallax-frame.is-instant:not(.is-resuming)::after,
+.parallax-frame.is-instant .parallax-layers {
+  transition: none;
+}
+
 .parallax-frame.is-complete.is-resuming::after {
   opacity: 1;
   transition: none;
