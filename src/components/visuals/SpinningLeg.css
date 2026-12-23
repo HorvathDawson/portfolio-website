@@ -25,11 +25,35 @@
   }
 }
 
-/* Frame grids stepped from script (WalkingLeg). */
+/* Frame grids stepped from script (SpriteGrid). */
 .leg-grid-layer {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   transition: opacity 0.2s;
+}
+
+/* Caption over a grid (the leg's episode counter): white with the line art, purple with the colour. */
+.leg-grid-caption {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  z-index: 6;
+  font-family: "Space Mono", monospace;
+  font-size: 12px;
+  line-height: 1;
+  color: #ffffff99;
+  pointer-events: none;
+  transition: color 0.2s;
+}
+
+.project-card.is-hovered .leg-grid-caption {
+  color: #c07be8;
+}
+
+@media (max-width: 991px) {
+  .leg-grid-caption {
+    color: #c07be8;
+  }
 }

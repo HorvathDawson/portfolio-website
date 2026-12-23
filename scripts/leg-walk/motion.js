@@ -1,175 +1,262 @@
-// Motion scripts for the monopod: every frame is a hip height plus the two
-// joint angles (thigh and shin, absolute, radians, in the walk plane), and how
-// far the floor has turned under the foot so far.
+// Motion for the hopping monopod. A one-legged machine can't walk: every step
+// has a flight phase, so the hip follows a real ballistic arc between contacts
+// and the leg compresses like a spring while the foot is planted.
 //
-//   walkLoop:     one clean walk cycle, looped.
-//   learningLoop: a "training montage". It collapses, trips, does something
-//                 odd, stumbles after a few steps, and finally walks, then sits
-//                 back down so the loop restarts where it began.
+// Each frame is { hipY, t1, t2 (absolute joint angles), travel (floor distance
+// so far), pitch (body about the boom, negative = tipped forward), knocked: {n, lean}
+// (the flattened cactus), label }; during a reset also dissolve: {to, w}.
+// Lengths scale with the leg length L; time is in real seconds, played back at
+// `slow` speed.
 
+const G = 9.81;
 const mix = (a, b, u) => a + (b - a) * u;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (u) => u * u * (3 - 2 * u);
 const easeIn = (u) => u * u;
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-export function makeMotion(env) {
-  const { L, L1, L2, groundY, hipRestY, fps, gait } = env;
-  const stride = gait.stride * L;
-  const S = gait.stanceFraction;
-  const kneeSign = gait.knee === 'backward' ? -1 : 1;
+export function makeHop({ L, L1, L2, groundY, metre, fps, hop, strideLength }) {
+  const { flight, stance, touchdown, tuck, slow, footOffset, cactusAt } = hop;
+  const T = flight + stance;
+  const v = strideLength / T; // floor speed: exactly one cactus per hop
+  const sweep = v * stance; // how far the planted foot travels under the hip
+  const g = G * metre;
+  const dip = (g * (flight / 2) * stance) / Math.PI; // stance dip that matches the landing speed
+  const yTD = groundY + touchdown * L;
 
-  /** Two-link IK: foot at (fx, fy) relative to the hip's x, world height fy. */
   function ik(hipY, fx, fy) {
-    const x = fx;
     const y = fy - hipY;
-    const d = clamp(Math.hypot(x, y), Math.abs(L1 - L2) + 1e-6, L1 + L2 - 1e-6);
-    const toFoot = Math.atan2(y, x);
-    const atHip = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-    const t1 = toFoot + kneeSign * atHip;
-    const kx = L1 * Math.cos(t1);
-    const ky = L1 * Math.sin(t1);
-    return { t1, t2: Math.atan2(y - ky, x - kx) };
+    const d = clamp(Math.hypot(fx, y), Math.abs(L1 - L2) + 1e-6, 0.998 * (L1 + L2));
+    const t1 = Math.atan2(y, fx) + Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    return { t1, t2: Math.atan2(y - L1 * Math.sin(t1), fx - L1 * Math.cos(t1)) };
+  }
+
+  /** The hop at time t (0 = lift-off): flight, then stance. `wobble` 0 = clean, 1 = flailing. */
+  function hopAt(t, wobble = 0) {
+    const fo = footOffset * L;
+    if (t < flight) {
+      const u = t / flight;
+      const hipY = yTD + (g / 2) * t * (flight - t);
+      const r0 = Math.hypot(sweep / 2, touchdown * L);
+      const a0 = Math.atan2(sweep / 2, touchdown * L);
+      const r = mix(r0, tuck * L, Math.sin(Math.PI * u) ** 1.3);
+      const a = mix(-a0, a0, smooth(clamp(u * 1.12 - 0.04, 0, 1)));
+      const flail = 0.13 * wobble * L * Math.sin(4 * Math.PI * u) * Math.sin(Math.PI * u);
+      return { hipY, fx: fo + r * Math.sin(a) + flail, fy: Math.max(groundY, hipY - r * Math.cos(a)) };
+    }
+    const p = (t - flight) / stance;
+    return {
+      hipY: yTD - dip * (1 + 0.3 * wobble) * Math.sin(Math.PI * p),
+      fx: fo + sweep * (0.5 - p),
+      fy: groundY,
+    };
   }
 
   const frames = [];
   let travel = 0;
   let label = '';
-  // `cur` is the last pose in foot space (for IK moves) and joint space (for the rest).
   let cur;
-  const set = (hipY, fx, fy, dTravel = 0) => {
-    const a = ik(hipY, fx, fy);
-    cur = { hipY, fx, fy, ...a };
-    travel += dTravel;
-    frames.push({ hipY, t1: a.t1, t2: a.t2, travel, label });
+  let pitch = 0;
+  let knocked = null; // the cactus lying flat: its number round the track, and how far over it is
+  const dt = slow / fps; // real seconds per frame
+  const push = (s) => {
+    const a = s.t1 === undefined ? ik(s.hipY, s.fx, s.fy) : { t1: s.t1, t2: s.t2 };
+    cur = {
+      hipY: s.hipY, ...a,
+      fx: L1 * Math.cos(a.t1) + L2 * Math.cos(a.t2),
+      fy: s.hipY + L1 * Math.sin(a.t1) + L2 * Math.sin(a.t2),
+    };
+    if (s.pitch !== undefined) pitch = s.pitch;
+    if (knocked && knocked.lean < 1) knocked = { ...knocked, lean: Math.min(1, knocked.lean + 6 / fps) };
+    frames.push({ ...cur, travel, label, pitch, knocked });
   };
-  const setAngles = (hipY, t1, t2) => {
-    // Keep a foot position too, so a following IK move starts from here.
-    const fx = L1 * Math.cos(t1) + L2 * Math.cos(t2);
-    const fy = hipY + L1 * Math.sin(t1) + L2 * Math.sin(t2);
-    cur = { hipY, fx, fy, t1, t2 };
-    frames.push({ hipY, t1, t2, travel, label });
-  };
-  /** Runs fn(u, t) for each frame of a segment; u goes (0, 1]. */
+  /** Plays a segment lasting `dur` seconds on screen. */
   const seg = (dur, fn) => {
     const n = Math.max(1, Math.round(dur * fps));
     const from = { ...cur };
-    for (let i = 1; i <= n; i++) fn(i / n, i / fps, from);
+    for (let i = 1; i <= n; i++) push(fn(i / n, from, i / fps));
+  };
+  const to = (dur, target, ease = smooth, dTravel = 0) => {
+    const n = Math.max(1, Math.round(dur * fps));
+    seg(dur, (u, f) => {
+      travel += dTravel / n;
+      const e = ease(u);
+      return { hipY: mix(f.hipY, target.hipY, e), fx: mix(f.fx, target.fx, e), fy: mix(f.fy, target.fy ?? groundY, e) };
+    });
+  };
+  const settle = (dur, size = 0.035) =>
+    seg(dur, (u, f) => ({ hipY: f.hipY + size * L * Math.exp(-4 * u) * Math.abs(Math.sin(3 * Math.PI * u)), fx: f.fx, fy: f.fy }));
+
+  /** One hop as whole frames, starting at lift-off. */
+  const hopFrames = Math.round(T / dt);
+  function oneHop(upTo = hopFrames, wobble = 0) {
+    for (let k = 1; k <= upTo; k++) {
+      const t = (k / hopFrames) * T;
+      travel += strideLength / hopFrames;
+      push(hopAt(t, wobble));
+    }
+  }
+
+  const cactusX = (n) => (cactusAt + n) * strideLength - travel;
+  const knock = (n) => { if (!knocked) knocked = { n, lean: 0 }; };
+  /** Flattens a cactus once the falling leg or body comes down on it. */
+  const crush = (hipY, fx) => {
+    const n = Math.floor((travel + 0.3 * L) / strideLength - cactusAt); // last one short of the body's front
+    const x = cactusX(n);
+    const height = (hipY - groundY) * Math.min(1, (x - fx) / -fx);
+    if (x > fx && height < 0.32 * L) knock(n);
   };
 
-  // Key poses
-  const lying = { hipY: groundY + 0.17 * L, fx: 0.74 * L, fy: groundY }; // collapsed, foot slid out in front
-  const standing = { hipY: hipRestY, fx: gait.footOffset * L, fy: groundY };
-
-  const moveTo = (dur, target, ease = smooth, dTravel = 0) =>
-    seg(dur, (u, _t, f) => {
-      const e = ease(u);
-      set(mix(f.hipY, target.hipY, e), mix(f.fx, target.fx, e), mix(f.fy, target.fy, e), dTravel / Math.round(dur * fps));
-    });
-  const hold = (dur, wobble = 0, freq = 9) =>
-    seg(dur, (_u, t, f) => {
-      const w = wobble * L;
-      set(f.hipY + w * Math.sin(2 * Math.PI * freq * t) * Math.sin(Math.PI * Math.min(1, t * 3)), f.fx + 0.6 * w * Math.sin(2 * Math.PI * freq * 0.7 * t + 1), f.fy);
-    });
-  /** Lands from a fall: a small damped bounce of the hip. */
-  const settle = (dur) =>
-    seg(dur, (u, _t, f) => {
-      set(f.hipY + 0.03 * L * Math.exp(-6 * u) * Math.abs(Math.sin(Math.PI * 4 * u)), f.fx, f.fy);
-    });
-
-  /** Walking: `cycles` gait cycles of `T` seconds; `quality` 1 = clean, lower = messier. */
-  function walk(cycles, T, quality = 1, onCycle) {
-    const speed = stride / (S * T); // floor speed; the stance foot stays put on it
-    const n = Math.round(cycles * T * fps);
-    for (let i = 1; i <= n; i++) {
-      const t = i / fps;
-      const p = (t / T) % 1;
-      const c = Math.floor(t / T);
-      let x;
-      let y = groundY;
-      if (p < S) {
-        x = stride / 2 - stride * (p / S);
-      } else {
-        const q = (p - S) / (1 - S);
-        x = -stride / 2 + stride * (0.5 - 0.5 * Math.cos(Math.PI * q));
-        const lift = gait.stepHeight * L * (1 + (1 - quality) * 0.8 * Math.sin(3.7 * c + 1));
-        y += lift * Math.sin(Math.PI * q) ** 1.5;
-      }
-      const mess = (1 - quality) * L;
-      const hipY = hipRestY + gait.bob * L * Math.cos(2 * Math.PI * (p - S / 2)) + 0.03 * mess * Math.sin(2 * Math.PI * 2.3 * t);
-      const fx = x + gait.footOffset * L + 0.05 * mess * Math.sin(2 * Math.PI * 1.7 * t + c);
-      set(hipY, fx, y, speed / fps);
-      onCycle?.(c, p);
+  /**
+   * Goes over forwards: the foot stays where it is on the floor, the hip swings
+   * over it like a falling pole while the body tips about the boom, and it ends
+   * face down with the leg stretched out behind. `pace` 2 = topples from rest,
+   * nearer 1 = already moving.
+   */
+  function tumble(dur, pace, slide) {
+    const a = { ...cur, pitch };
+    const lift = a.fy - groundY;
+    const r0 = Math.hypot(a.fx, a.hipY - a.fy);
+    const p0 = Math.atan2(-a.fx, a.hipY - a.fy);
+    const flat = 0.11; // hip height when face down, in leg lengths
+    const r1 = 0.985 * L;
+    const p1 = Math.acos((flat * L) / r1);
+    const n = Math.round(dur * fps);
+    let fx = a.fx;
+    for (let k = 1; k <= n; k++) {
+      const w = (k / n) ** pace;
+      const r = mix(r0, r1, smooth(k / n));
+      const p = mix(p0, p1, w);
+      const fy = groundY + lift * (1 - w);
+      const next = -r * Math.sin(p);
+      travel += fx - next;
+      fx = next;
+      const hipY = fy + r * Math.cos(p);
+      crush(hipY, fx);
+      push({ hipY, fx, fy, pitch: mix(a.pitch, -1.62, w) });
     }
+    // Lands, bounces once and slides to a stop.
+    const m = Math.round(0.4 * fps);
+    for (let k = 1; k <= m; k++) {
+      const u = k / m;
+      travel += slide * L * (easeOut(u) - easeOut((k - 1) / m));
+      crush(groundY + flat * L, fx);
+      const bounce = Math.exp(-3 * u) * Math.abs(Math.sin(2 * Math.PI * u));
+      push({ hipY: groundY + flat * L + 0.09 * L * bounce, fx, fy: groundY, pitch: -1.62 + 0.3 * bounce });
+    }
+    for (let k = Math.round(0.35 * fps); k > 0; k--) push({ hipY: groundY + flat * L, fx, fy: groundY });
   }
-  /** Ease the floor to a stop while moving into a pose (a stumble or trip). */
-  // Falls are timed close to free fall: the hip drops ~0.27 m, which takes about 0.24 s.
-  const fallTo = (dur, target, carry = 0) => moveTo(dur, target, easeIn, carry);
 
-  function walkLoop() {
-    cur = { ...standing };
-    walk(1, gait.cycleSeconds ?? 1.6, 1);
-    return frames;
-  }
+  /**
+   * The training montage. Every attempt gets further than the one before:
+   * twitches, half stands, hops on the spot, trips on a cactus, clears one,
+   * clears two, and finally keeps going. Failures go over forwards; then the
+   * simulation resets (a short dissolve back to the start pose).
+   */
+  function learningLoop(names) {
+    const lying = { hipY: groundY + 0.2 * L, fx: 0.55 * L }; // sat down, foot just short of the next cactus
+    const crouch = { hipY: yTD - dip, fx: footOffset * L };
+    const takeOff = { hipY: yTD, fx: footOffset * L - sweep / 2 };
+    const start = () => {
+      cur = { ...lying, fy: groundY, ...ik(lying.hipY, lying.fx, groundY) };
+      travel = -sweep / 2; // so the cactus is mid-way through the jump
+      pitch = 0;
+      knocked = null;
+    };
+    const reset = () => {
+      const from = frames.at(-1);
+      start();
+      push({ ...cur });
+      const next = frames.pop();
+      for (const w of [0.25, 0.5, 0.75]) frames.push({ ...from, dissolve: { to: next, w } });
+    };
+    const rest = (dur) => settle(dur, 0);
+    const getUp = () => to(0.4, crouch);
+    const jump = () => to(0.15, takeOff, easeIn, sweep / 2);
+    const midStance = Math.round((hopFrames * (flight + stance / 2)) / T);
+    /** A hop that tips forward as it goes, up to frame `upTo`. */
+    const tippingHop = (upTo, wobble, tip) => {
+      const at = frames.length;
+      const p0 = pitch;
+      oneHop(upTo, wobble);
+      for (let k = at; k < frames.length; k++) frames[k].pitch = p0 + (tip - p0) * smooth((k - at + 1) / upTo);
+      pitch = tip;
+    };
+    start();
 
-  function learningLoop() {
-    const T = gait.cycleSeconds ?? 0.9;
-    const speed = stride / (S * T);
-    const episodes = gait.episodeLabels ?? ['episode 1', 'episode 38', 'episode 211', 'episode 904', 'episode 4,096'];
-    cur = { ...lying, ...ik(lying.hipY, lying.fx, lying.fy) };
+    label = names[0]; // a twitch
+    rest(0.3);
+    to(0.3, { hipY: groundY + 0.37 * L, fx: 0.46 * L });
+    to(0.15, lying, easeIn);
+    settle(0.25);
+    rest(0.1);
 
-    // 1: pushes halfway up, shakes, crumples straight down.
-    label = episodes[0];
-    hold(0.3);
-    moveTo(0.8, { hipY: mix(lying.hipY, hipRestY, 0.6), fx: 0.25 * L, fy: groundY });
-    hold(0.6, 0.025, 7);
-    moveTo(0.18, { hipY: groundY + 0.16 * L, fx: 0.06 * L, fy: groundY }, easeIn);
-    settle(0.35);
-    hold(0.25);
+    label = names[1]; // half way up, shaking, and over it goes
+    to(0.5, { hipY: groundY + 0.68 * L, fx: 0.06 * L });
+    seg(0.35, (u, f, t) => ({ hipY: f.hipY + 0.022 * L * Math.sin(2 * Math.PI * 6 * t), fx: f.fx - 0.08 * L * u + 0.015 * L * Math.sin(2 * Math.PI * 4 * t), fy: groundY, pitch: -0.12 * u }));
+    tumble(0.6, 2, 0.05);
+    reset();
 
-    // 2: gets all the way up, tries a step, kicks its foot out and sits down hard.
-    label = episodes[1];
-    moveTo(0.9, standing);
-    hold(0.35, 0.012, 6);
-    moveTo(0.25, { hipY: hipRestY - 0.03 * L, fx: standing.fx + 0.25 * L, fy: groundY + 0.25 * L }, easeOut);
-    fallTo(0.24, lying);
-    settle(0.4);
-    hold(0.2);
-
-    // 3: something weird: stutter-hops, then holds its leg out and propellers the shin.
-    label = episodes[2];
-    moveTo(0.8, standing);
-    seg(0.8, (_u, t) => {
-      const hop = 0.045 * L * Math.abs(Math.sin(2 * Math.PI * 2.5 * t));
-      set(hipRestY + hop, standing.fx + 0.03 * L * Math.sin(2 * Math.PI * 5 * t), groundY + hop * 0.9);
-    });
+    label = names[2]; // off the ground for the first time, lands off balance
+    getUp();
+    to(0.12, { hipY: yTD, fx: footOffset * L }, easeIn);
     {
-      const startT1 = cur.t1;
-      const startT2 = cur.t2;
-      seg(0.3, (u) => setAngles(hipRestY, mix(startT1, 0.05, smooth(u)), mix(startT2, -0.4, smooth(u))));
-      seg(0.9, (u) => setAngles(hipRestY - 0.06 * L * easeIn(u), 0.05 + 0.08 * Math.sin(9 * u), -0.4 - 4 * Math.PI * smooth(u)));
+      const air = 0.6 * flight;
+      seg(air / slow, (u) => {
+        const hipY = yTD + (g / 2) * air * air * u * (1 - u);
+        return { hipY, fx: (footOffset - 0.16 * u) * L, fy: hipY - touchdown * L + 0.1 * L * Math.sin(Math.PI * u), pitch: -0.25 * u };
+      });
     }
-    fallTo(0.24, lying);
-    settle(0.35);
-    hold(0.15);
+    tumble(0.55, 1.7, 0.08);
+    reset();
 
-    // 4: walks two steps, wobbly; trips on the third and goes down.
-    label = episodes[3];
-    moveTo(0.8, standing);
-    walk(2, T, 0.35);
-    moveTo(0.2, { hipY: hipRestY - 0.06 * L, fx: cur.fx - 0.05 * L, fy: groundY + 0.02 * L }, smooth, speed * 0.2);
-    fallTo(0.26, lying, speed * 0.1);
-    settle(0.35);
-    hold(0.15);
+    label = names[3]; // jumps forward, too low, and trips on the cactus
+    getUp();
+    jump();
+    const low = Math.round(hopFrames * 0.3);
+    for (let k = 1; k <= low; k++) {
+      const u = k / low;
+      travel += strideLength / hopFrames;
+      push({ hipY: yTD + 0.1 * L * easeOut(u), fx: footOffset * L - sweep / 2 + 0.12 * L * u, fy: groundY + 0.07 * L * Math.sin(u * Math.PI * 0.6), pitch: -0.1 * u });
+    }
+    knock(0);
+    tumble(0.42, 1.25, 0.2);
+    reset();
 
-    // 5: gets it: three clean steps, then sits down on purpose (back to the start).
-    label = episodes[4];
-    moveTo(0.7, standing);
-    walk(4, T, 1);
-    moveTo(0.8, lying);
-    hold(0.2);
+    label = names[4]; // clears its first cactus, but lands with its foot too far back
+    getUp();
+    jump();
+    {
+      const air = Math.round((hopFrames * flight) / T);
+      const at = frames.length;
+      tippingHop(air, 0.9, -0.45);
+      for (let k = at; k < frames.length; k++) { // foot falls short of where a good landing needs it
+        const q = frames[k];
+        const w = smooth((k - at + 1) / air);
+        const fx = q.fx - 0.42 * L * w;
+        Object.assign(q, { fx }, ik(q.hipY, fx, q.fy));
+        cur = { hipY: q.hipY, fx, fy: q.fy, t1: q.t1, t2: q.t2 };
+      }
+    }
+    tumble(0.45, 1.2, 0.2);
+    reset();
+
+    label = names[5]; // two in a row, leaning further each time, then over
+    getUp();
+    jump();
+    tippingHop(hopFrames, 0.4, -0.2);
+    tippingHop(midStance, 0.6, -0.5);
+    tumble(0.45, 1.3, 0.2);
+    reset();
+
+    label = names[6]; // gets it, and keeps going
+    getUp();
+    jump();
+    for (let k = 0; k < 5; k++) oneHop();
+    oneHop(midStance);
+    const over = (((travel + sweep / 2) % strideLength) + strideLength) % strideLength;
+    to(0.6, lying, smooth, over > strideLength / 2 ? strideLength - over : -over);
     return frames;
   }
-
-  return { walkLoop, learningLoop };
+  return { ik, learningLoop, info: { dip: dip / L, apex: (g * flight * flight) / 8 / L, sweep: sweep / L } };
 }

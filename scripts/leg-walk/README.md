@@ -1,68 +1,36 @@
-# Walking leg (OpenSim2Real card)
+# Hopping leg (OpenSim2Real card)
 
-`node scripts/render-leg-walk.mjs` renders the monopod and writes two frame-grid
-sprite sheets to `public/assets/projects/opensim2real/`, plus their layout in
-`src/components/visuals/leg-walk.meta.json`:
+`node scripts/render-leg-walk.mjs` renders the OpenSim2Real monopod "learning to hop" and
+writes two frame-grid sprite sheets to `public/assets/projects/opensim2real/`, plus their
+layout in `src/components/visuals/leg-hop.meta.json`:
 
-- `leg-walk-outline-spritesheet.webp`: white line art, shown at rest
-- `leg-walk-colored-v2.webp`: deep purple fill with gradient lines (the site's
-  colour art style), cross-faded in on hover
+- `leg-hop-outline.webp`: white line art, shown at rest
+- `leg-hop-colored.webp`: the site's purple art style, cross-faded in on hover
 
-`motion` in the config picks the script from `motion.js`: `learning` (a training
-montage: it collapses, trips, does something weird, stumbles, then walks, with an
-episode counter) or `walk` (one clean cycle, looped).
+`HoppingLeg` in `src/components/visuals/SpinningLeg.tsx` plays them. Poses that come round
+again are drawn once and replayed through `sequence`; the episode counter comes out as `labels`
+and is shown as text on the page. Files in `public/` aren't hashed, so rename the output when
+the art changes or browsers keep the old one.
 
-`WalkingLeg` in `src/components/visuals/SpinningLeg.tsx` plays them. With no model
-in the config the script renders a built-in **placeholder** leg.
+## Rendering
 
-## The OpenSim2Real monopod (current config)
-
-The model is Dawson's `planar-monopod-assembly.step` (Onshape export, kept in the project
-files, not in git: 32 MB). Split it into per-link STLs first (about 2 minutes):
+The model is Dawson's `planar-monopod-assembly.step` (Onshape export, kept in the project files,
+not in git: 32 MB). Split it into STLs first (about 3 minutes), then render (about 8 minutes on a
+CPU-only machine):
 
     node scripts/leg-walk/prepare-monopod.mjs path/to/planar-monopod-assembly.step
     node scripts/render-leg-walk.mjs
 
-`leg.config.json` already holds its joint points (hip bearing, knee pulley, foot tip,
-boom hinge, floor). If the CAD changes, re-check the `KNEE`/`HIP` constants in
-`prepare-monopod.mjs` and the points in the config.
-
 Needs Playwright once: `npm install --no-save playwright && npx playwright install chromium`.
-Add `--frames-dir /tmp/leg` to also get contact sheets for checking the motion.
-A render takes about 2 minutes on a CPU-only machine.
+Add `--frames-dir /tmp/leg` for contact sheets, to check the motion by eye.
 
-## Adding the real leg
+## What is where
 
-1. Put the CAD in `scripts/leg-walk/model/` as STEP (`.step`/`.stp`) or STL. Either one
-   file per link, or one STEP assembly with its bodies picked out by name.
-2. Fill in `model` in `leg.config.json`:
+- `leg.config.json`: joint points, hop timing, camera, colours. If the CAD changes, re-check the
+  points here, the `KNEE`/`HIP` constants in `prepare-monopod.mjs` and `BELTS` in `render.js`.
+- `motion.js`: the seven attempts. One leg can't walk, so it hops: true ballistic flight, slowed
+  to about half speed. Failures go over forwards.
+- `render.js`: draws each frame in layers, with see-through covers over the motors and belts.
 
-```jsonc
-"model": {
-  "up": [0, 0, 1],          // model axis that points up when the leg stands
-  "forward": [1, 0, 0],     // model axis the leg walks towards (knee side)
-  "parts": [
-    { "link": "base",  "file": "scripts/leg-walk/model/leg.step", "match": "housing|motor|rail" },
-    { "link": "thigh", "file": "scripts/leg-walk/model/leg.step", "match": "thigh|upper" },
-    { "link": "shin",  "file": "scripts/leg-walk/model/shin.stl" },
-    { "link": "boom",  "file": "scripts/leg-walk/model/leg.step", "match": "boom" },
-    { "link": "post",  "file": "scripts/leg-walk/model/leg.step", "match": "post|base_stand" }
-  ],
-  "hubPivot":  [0, 0, 0],   // a point on the planarizer's pitch hinge (boom to post)
-  "hipPivot":  [0, 0, 0],   // a point on the hip joint axis
-  "kneePivot": [0, 0, 0],   // a point on the knee joint axis
-  "footTip":   [0, 0, 0]    // the point of the foot that touches the ground
-}
-```
-
-Points are in the model's own coordinates and units, with the parts in their assembled
-positions. The two joint axes must be parallel (`up` x `forward`).
-`match` is a case-insensitive regex on the STEP body names.
-
-The leg is a monopod on a planarizer: `boom` parts pitch about `hubPivot` as the hip
-bobs, `post` parts stay put, and the floor is drawn as the foot's circular track around
-the post. Leave out `boom`/`post` (and `hubPivot`) to keep the stand-in boom and post;
-set `planarizer.enabled` to false to drop it.
-
-3. Tune `gait` (stride, step height, crouch, knee direction) and `camera` (yaw, pitch)
-   and render again.
+Two liberties: the CAD clamps the body to the boom, but here it can tip about the boom's end; and
+the post's square base plate is drawn as a round pad, because the floor turns under it.

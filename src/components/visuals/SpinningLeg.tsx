@@ -1,10 +1,10 @@
 import React from 'react';
 import spinColored from '/assets/projects/opensim2real/leg-colored-spritesheet.webp';
 import spinOutline from '/assets/projects/opensim2real/leg-outline-spritesheet.webp';
-import walkColored from '/assets/projects/opensim2real/leg-walk-colored-v2.webp';
-import walkOutline from '/assets/projects/opensim2real/leg-walk-outline-spritesheet.webp';
-import walkMeta from './leg-walk.meta.json';
-import { SpriteGrid } from './SpriteGrid';
+import hopColored from '/assets/projects/opensim2real/leg-hop-colored.webp';
+import hopOutline from '/assets/projects/opensim2real/leg-hop-outline.webp';
+import hopMetaJson from './leg-hop.meta.json';
+import { SpriteGrid, type SpriteGridMeta } from './SpriteGrid';
 import './SpinningLeg.css';
 
 type SpriteLegProps = {
@@ -59,11 +59,13 @@ const SpriteLeg: React.FC<SpriteLegProps> = ({ outline, colored, frames, frameWi
 /** The leg turning on the spot (pre-rendered 24-frame spin). */
 export const SpinningLeg: React.FC = () => <SpriteLeg outline={spinOutline} colored={spinColored} frames={24} frameWidth={637} frameHeight={824} duration={2} />;
 
+const hopMeta = hopMetaJson as SpriteGridMeta & { sequence: number[]; labels: [number, string][] };
+// Two hops into the last, successful episode.
+const midHop = hopMeta.labels[hopMeta.labels.length - 1][0] + 32;
+
 /**
- * The OpenSim2Real monopod on its planarizer "learning to walk": a long
- * montage (rendered by scripts/render-leg-walk.mjs from the CAD) laid out as a
- * grid of frames. Reduced motion holds a frame of the last, successful episode.
+ * The OpenSim2Real monopod on its planarizer "learning to hop": a long montage
+ * (rendered by scripts/render-leg-walk.mjs from the CAD) laid out as a grid of
+ * frames. Reduced motion holds a mid-air frame of the last episode.
  */
-export const WalkingLeg: React.FC = () => (
-  <SpriteGrid outline={walkOutline} colored={walkColored} meta={walkMeta} stillFrame={Math.floor(walkMeta.frames * 0.9)} />
-);
+export const HoppingLeg: React.FC = () => <SpriteGrid outline={hopOutline} colored={hopColored} meta={hopMeta} stillStep={midHop} />;
